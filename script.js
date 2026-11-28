@@ -1,76 +1,78 @@
-const DEFAULT_CODE = `~brd[1;1, NAME]
-~mbrd[1;1]
-
-~led[1;6] {
-  PIN[led:1] = 13:
-  PIN[led:2] = 12:
-  PIN[led:3] = 11:
-  PIN[led:4] = 10:
-  PIN[led:5] = 9:
-  PIN[led:6] = 8:
-}
-
-~rgb_led[1;2] {
-  COLOR;PIN[rgb_led:1] = color.rgb(0, 255, 120);7:
-  COLOR;PIN[rgb_led:2] = color.rgb(255, 0, 60);6:
-}
-
-~butn[1;1] {
-  PIN[butn:1] = 2:
-}
-
-*mode = 0;2
-
-rep(led[*i:6], 'i+.+', COMMAND {
-  POWER[led:i]:
-  funwait(150, MS):
-  UNPOWER[led:i]:
-  funwait(70, MS):
-} n = ledmode1)
-
-rep(led[*j:6], 'j+.+', COMMAND {
-  POWER[led:j]:
-  POWER[rgb_led:2]:
-  funwait(60, MS):
-  UNPOWER[led:j]:
-  UNPOWER[rgb_led:2]:
-  funwait(60, MS):
-} n = ledmode2)
-
-Cycle {
-  sof <brd[1, #NAME]> @= "Arduino_UNO_r3":
-
-    sof <butn> @= p(3, S):
-      mode = 0:
-      UNPOWER[led:1;6]:
-      UNPOWER[rgb_led:1;2]:
-    _:
-
-    sof <butn> @= k:
-      prk[mode]:
-      funwait(200, MS):
-    _:
-
-    sof <mode> @= 0:
-      UNPOWER[led:1;6]:
-      POWER[rgb_led:1]:
-      UNPOWER[rgb_led:2]:
-    dsof <mode> @= 1:
-      POWER[rgb_led:1]:
-      UNPOWER[rgb_led:2]:
-      repeat.ledmode1
-    dsof <mode> @= 2:
-      UNPOWER[rgb_led:1]:
-      repeat.ledmode2
-    _:
-
-  gsof:
-    POWER[rgb_led:2]:
-    funwait(500, MS):
-    UNPOWER[rgb_led:2]:
-    funwait(500, MS):
-  _:
-}`;
+const DEFAULT_CODE = [
+  '~brd[1;1, NAME]',
+  '~mbrd[1;1]',
+  '',
+  '~led[1;6] {',
+  '  PIN[led:1] = 13:',
+  '  PIN[led:2] = 12:',
+  '  PIN[led:3] = 11:',
+  '  PIN[led:4] = 10:',
+  '  PIN[led:5] = 9:',
+  '  PIN[led:6] = 8:',
+  '}',
+  '',
+  '~rgb_led[1;2] {',
+  '  COLOR;PIN[rgb_led:1] = color.rgb(0, 255, 120);7:',
+  '  COLOR;PIN[rgb_led:2] = color.rgb(255, 0, 60);6:',
+  '}',
+  '',
+  '~butn[1;1] {',
+  '  PIN[butn:1] = 2:',
+  '}',
+  '',
+  '*mode = 0;2',
+  '',
+  "rep(led[*i:6], 'i+.+', COMMAND {",
+  '  POWER[led:i]:',
+  '  funwait(150, MS):',
+  '  UNPOWER[led:i]:',
+  '  funwait(70, MS):',
+  '} n = ledmode1)',
+  '',
+  "rep(led[*j:6], 'j+.+', COMMAND {",
+  '  POWER[led:j]:',
+  '  POWER[rgb_led:2]:',
+  '  funwait(60, MS):',
+  '  UNPOWER[led:j]:',
+  '  UNPOWER[rgb_led:2]:',
+  '  funwait(60, MS):',
+  '} n = ledmode2)',
+  '',
+  'Cycle {',
+  '  sof <brd[1, #NAME]> @= "Arduino_UNO_r3":',
+  '',
+  '    sof <butn> @= p(3, S):',
+  '      mode = 0:',
+  '      UNPOWER[led:1;6]:',
+  '      UNPOWER[rgb_led:1;2]:',
+  '    _:',
+  '',
+  '    sof <butn> @= k:',
+  '      prk[mode]:',
+  '      funwait(200, MS):',
+  '    _:',
+  '',
+  '    sof <mode> @= 0:',
+  '      UNPOWER[led:1;6]:',
+  '      POWER[rgb_led:1]:',
+  '      UNPOWER[rgb_led:2]:',
+  '    dsof <mode> @= 1:',
+  '      POWER[rgb_led:1]:',
+  '      UNPOWER[rgb_led:2]:',
+  '      repeat.ledmode1',
+  '    dsof <mode> @= 2:',
+  '      UNPOWER[rgb_led:1]:',
+  '      repeat.ledmode2',
+  '    _:',
+  '',
+  '  gsof:',
+  '    POWER[rgb_led:2]:',
+  '    funwait(500, MS):',
+  '    UNPOWER[rgb_led:2]:',
+  '    funwait(500, MS):',
+  '  _:',
+  '}'
+].join('\n');
 
 function stripComments(code) {
   return code.replace(/\|\|[\s\S]*?\|\|/g, '');
@@ -320,5 +322,4 @@ function copyCode() {
 document.getElementById('btn-compile').addEventListener('click', compileEletemon);
 document.getElementById('btn-copy').addEventListener('click', copyCode);
 document.getElementById('btn-reset').addEventListener('click', loadExample);
-
 loadExample();
