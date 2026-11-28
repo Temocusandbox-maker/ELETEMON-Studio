@@ -291,7 +291,7 @@ function compileEletemon() {
       '',
       'void setup() {',
       '  for (int i = 1; i <= ' + ledArr.maxIdx + '; i++) pinMode(ledPins[i], OUTPUT);',
-      '  for (int i = 1; i <= ' + rgbArr.maxIdx + '; i++) pinMode(rgbPins[i], OUTPUT);',
+      '  for (int i = 1; i <= ' + rgbArr.maxIdx + '; i++) pinMode(rgb_ledPins[i], OUTPUT);',
       '  for (int i = 1; i <= ' + butnArr.maxIdx + '; i++) pinMode(butnPins[i], INPUT_PULLUP);',
       '}',
       '',
@@ -322,4 +322,5 @@ function copyCode() {
 document.getElementById('btn-compile').addEventListener('click', compileEletemon);
 document.getElementById('btn-copy').addEventListener('click', copyCode);
 document.getElementById('btn-reset').addEventListener('click', loadExample);
+
 loadExample();
