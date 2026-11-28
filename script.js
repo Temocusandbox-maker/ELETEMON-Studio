@@ -1,78 +1,76 @@
-const DEFAULT_CODE = [
-  '~brd[1;1, NAME]',
-  '~mbrd[1;1]',
-  '',
-  '~led[1;6] {',
-  '  PIN[led:1] = 13:',
-  '  PIN[led:2] = 12:',
-  '  PIN[led:3] = 11:',
-  '  PIN[led:4] = 10:',
-  '  PIN[led:5] = 9:',
-  '  PIN[led:6] = 8:',
-  '}',
-  '',
-  '~rgb_led[1;2] {',
-  '  COLOR;PIN[rgb_led:1] = color.rgb(0, 255, 120);7:',
-  '  COLOR;PIN[rgb_led:2] = color.rgb(255, 0, 60);6:',
-  '}',
-  '',
-  '~butn[1;1] {',
-  '  PIN[butn:1] = 2:',
-  '}',
-  '',
-  '*mode = 0;2',
-  '',
-  "rep(led[*i:6], 'i+.+', COMMAND {",
-  '  POWER[led:i]:',
-  '  funwait(150, MS):',
-  '  UNPOWER[led:i]:',
-  '  funwait(70, MS):',
-  '} n = ledmode1)',
-  '',
-  "rep(led[*j:6], 'j+.+', COMMAND {",
-  '  POWER[led:j]:',
-  '  POWER[rgb_led:2]:',
-  '  funwait(60, MS):',
-  '  UNPOWER[led:j]:',
-  '  UNPOWER[rgb_led:2]:',
-  '  funwait(60, MS):',
-  '} n = ledmode2)',
-  '',
-  'Cycle {',
-  '  sof <brd[1, #NAME]> @= "Arduino_UNO_r3":',
-  '',
-  '    sof <butn[1]> @= p(3, S):',
-  '      mode = 0:',
-  '      UNPOWER[led:1;6]:',
-  '      UNPOWER[rgb_led:1;2]:',
-  '    _:',
-  '',
-  '    sof <butn[1]> @= k:',
-  '      prk[mode]:',
-  '      funwait(200, MS):',
-  '    _:',
-  '',
-  '    sof <mode> @= 0:',
-  '      UNPOWER[led:1;6]:',
-  '      POWER[rgb_led:1]:',
-  '      UNPOWER[rgb_led:2]:',
-  '    dsof <mode> @= 1:',
-  '      POWER[rgb_led:1]:',
-  '      UNPOWER[rgb_led:2]:',
-  '      repeat.ledmode1',
-  '    dsof <mode> @= 2:',
-  '      UNPOWER[rgb_led:1]:',
-  '      repeat.ledmode2',
-  '    _:',
-  '',
-  '  gsof:',
-  '    POWER[rgb_led:2]:',
-  '    funwait(500, MS):',
-  '    UNPOWER[rgb_led:2]:',
-  '    funwait(500, MS):',
-  '  _:',
-  '}'
-].join('\n');
+const DEFAULT_CODE = `~brd[1;1, NAME]
+~mbrd[1;1]
+
+~led[1;6] {
+  PIN[led:1] = 13:
+  PIN[led:2] = 12:
+  PIN[led:3] = 11:
+  PIN[led:4] = 10:
+  PIN[led:5] = 9:
+  PIN[led:6] = 8:
+}
+
+~rgb_led[1;2] {
+  COLOR;PIN[rgb_led:1] = color.rgb(0, 255, 120);7:
+  COLOR;PIN[rgb_led:2] = color.rgb(255, 0, 60);6:
+}
+
+~butn[1;1] {
+  PIN[butn:1] = 2:
+}
+
+*mode = 0;2
+
+rep(led[*i:6], 'i+.+', COMMAND {
+  POWER[led:i]:
+  funwait(150, MS):
+  UNPOWER[led:i]:
+  funwait(70, MS):
+} n = ledmode1)
+
+rep(led[*j:6], 'j+.+', COMMAND {
+  POWER[led:j]:
+  POWER[rgb_led:2]:
+  funwait(60, MS):
+  UNPOWER[led:j]:
+  UNPOWER[rgb_led:2]:
+  funwait(60, MS):
+} n = ledmode2)
+
+Cycle {
+  sof <brd[1, #NAME]> @= "Arduino_UNO_r3":
+
+    sof <butn> @= p(3, S):
+      mode = 0:
+      UNPOWER[led:1;6]:
+      UNPOWER[rgb_led:1;2]:
+    _:
+
+    sof <butn> @= k:
+      prk[mode]:
+      funwait(200, MS):
+    _:
+
+    sof <mode> @= 0:
+      UNPOWER[led:1;6]:
+      POWER[rgb_led:1]:
+      UNPOWER[rgb_led:2]:
+    dsof <mode> @= 1:
+      POWER[rgb_led:1]:
+      UNPOWER[rgb_led:2]:
+      repeat.ledmode1
+    dsof <mode> @= 2:
+      UNPOWER[rgb_led:1]:
+      repeat.ledmode2
+    _:
+
+  gsof:
+    POWER[rgb_led:2]:
+    funwait(500, MS):
+    UNPOWER[rgb_led:2]:
+    funwait(500, MS):
+  _:
+}`;
 
 function stripComments(code) {
   return code.replace(/\|\|[\s\S]*?\|\|/g, '');
@@ -84,22 +82,22 @@ function compileLine(line, ctx) {
 
   const mRepeat = line.match(/^repeat\.([a-zA-Z0-9_]+):?$/);
   if (mRepeat) {
-    return mRepeat[1] + '();';
+    return mRepeat.at(1) + '();';
   }
 
   const mPrk = line.match(/^prk\[([a-zA-Z0-9_]+)\]:?$/);
   if (mPrk) {
-    const v = mPrk[1];
+    const v = mPrk.at(1);
     const info = ctx.vars[v] || { min: 0, max: 1 };
     return v + ' = (' + v + ' >= ' + info.max + ') ? ' + info.min + ' : (' + v + ' + 1);';
   }
 
   const mPow = line.match(/^(POWER|UNPOWER)\[([a-zA-Z_]+):([a-zA-Z0-9_]+)(?:;([0-9]+))?\]:?$/);
   if (mPow) {
-    const state = mPow[1] === 'POWER' ? 'HIGH' : 'LOW';
-    const type = mPow[2];
-    const start = mPow[3];
-    const end = mPow[4];
+    const state = mPow.at(1) === 'POWER' ? 'HIGH' : 'LOW';
+    const type = mPow.at(2);
+    const start = mPow.at(3);
+    const end = mPow.at(4);
     const arrName = type + 'Pins';
     if (end) {
       return 'for (int _idx = ' + start + '; _idx <= ' + end + '; _idx++) { digitalWrite(' + arrName + '[_idx], ' + state + '); }';
@@ -109,14 +107,14 @@ function compileLine(line, ctx) {
 
   const mWait = line.match(/^funwait\(\s*([0-9]+)\s*,\s*(MS|S)\s*\):?$/i);
   if (mWait) {
-    const val = parseInt(mWait[1], 10);
-    const ms = mWait[2].toUpperCase() === 'S' ? val * 1000 : val;
+    const val = parseInt(mWait.at(1), 10);
+    const ms = mWait.at(2).toUpperCase() === 'S' ? val * 1000 : val;
     return 'delay(' + ms + ');';
   }
 
   const mAssign = line.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([^:]+):?$/);
   if (mAssign && !line.startsWith('PIN') && !line.startsWith('COLOR')) {
-    return mAssign[1] + ' = ' + mAssign[2].trim() + ';';
+    return mAssign.at(1) + ' = ' + mAssign.at(2).trim() + ';';
   }
 
   if (line === '_:') {
@@ -129,23 +127,23 @@ function compileLine(line, ctx) {
 
   const mCond = line.match(/^(sof|dsof)\s+<([^>]+)>\s*@=\s*(.+):$/);
   if (mCond) {
-    const kw = mCond[1] === 'sof' ? 'if' : '} else if';
-    const target = mCond[2].trim();
-    const val = mCond[3].trim();
+    const kw = mCond.at(1) === 'sof' ? 'if' : '} else if';
+    const target = mCond.at(2).trim();
+    const val = mCond.at(3).trim();
 
     if (target.startsWith('brd[')) {
       return kw + ' (BOARD_NAME == ' + val + ') {';
     }
 
-    const mBtn = target.match(/^butn\[([0-9]+)\]$/);
+    const mBtn = target.match(/^butn(?:\[([0-9]+)\])?$/);
     if (mBtn) {
-      const idx = mBtn[1];
+      const idx = mBtn.at(1) || '1';
       if (val === 'k') {
         return kw + ' (digitalRead(butnPins[' + idx + ']) == LOW) {';
       }
       const mHold = val.match(/^p\(\s*([0-9]+)\s*,\s*(MS|S)\s*\)$/i);
       if (mHold) {
-        const holdMs = mHold[2].toUpperCase() === 'S' ? parseInt(mHold[1], 10) * 1000 : parseInt(mHold[1], 10);
+        const holdMs = mHold.at(2).toUpperCase() === 'S' ? parseInt(mHold.at(1), 10) * 1000 : parseInt(mHold.at(1), 10);
         return kw + ' (checkHold(' + idx + ', ' + holdMs + ')) {';
       }
     }
@@ -159,7 +157,8 @@ function compileLine(line, ctx) {
 function buildPinArray(type, obj) {
   const keys = Object.keys(obj).map(Number);
   const maxIdx = keys.length ? Math.max.apply(null, keys) : 0;
-  const arr =;
+  const arr = new Array();
+  arr.push(0);
   for (let i = 1; i <= maxIdx; i++) {
     arr.push(obj[i] || 0);
   }
@@ -179,40 +178,40 @@ function compileEletemon() {
       pins: { led: {}, rgb_led: {}, butn: {} },
       rgbColors: {},
       vars: {},
-      macros: []
+      macros: new Array()
     };
 
     const pinRegex = /PIN\[([a-zA-Z_]+):([0-9]+)\]\s*=\s*([0-9]+)\s*:/g;
     let match;
     while ((match = pinRegex.exec(clean)) !== null) {
-      const type = match[1];
-      const idx = parseInt(match[2], 10);
-      const pin = parseInt(match[3], 10);
+      const type = match.at(1);
+      const idx = parseInt(match.at(2), 10);
+      const pin = parseInt(match.at(3), 10);
       if (!ctx.pins[type]) ctx.pins[type] = {};
       ctx.pins[type][idx] = pin;
     }
 
     const rgbRegex = /COLOR;PIN\[rgb_led:([0-9]+)\]\s*=\s*color\.rgb\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\)\s*;\s*([0-9]+)\s*:/g;
     while ((match = rgbRegex.exec(clean)) !== null) {
-      const idx = parseInt(match[1], 10);
-      ctx.pins.rgb_led[idx] = parseInt(match[5], 10);
-      ctx.rgbColors[idx] = match[2] + ', ' + match[3] + ', ' + match[4];
+      const idx = parseInt(match.at(1), 10);
+      ctx.pins.rgb_led[idx] = parseInt(match.at(5), 10);
+      ctx.rgbColors[idx] = match.at(2) + ', ' + match.at(3) + ', ' + match.at(4);
     }
 
     const varRegex = /\*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([0-9]+)(?:;([0-9]+))?/g;
     while ((match = varRegex.exec(clean)) !== null) {
-      const name = match[1];
-      const vMin = parseInt(match[2], 10);
-      const vMax = match[3] !== undefined ? parseInt(match[3], 10) : vMin;
+      const name = match.at(1);
+      const vMin = parseInt(match.at(2), 10);
+      const vMax = match.at(3) !== undefined ? parseInt(match.at(3), 10) : vMin;
       ctx.vars[name] = { min: vMin, max: vMax };
     }
 
     const repRegex = /rep\(\s*([a-zA-Z_]+)\[\*([a-zA-Z_]+):([0-9]+)\]\s*,\s*'[^']+'\s*,\s*COMMAND\s*\{([\s\S]*?)\}\s*n\s*=\s*([a-zA-Z0-9_]+)\s*\)/g;
     while ((match = repRegex.exec(clean)) !== null) {
-      const iterVar = match[2];
-      const maxVal = match[3];
-      const body = match[4];
-      const macroName = match[5];
+      const iterVar = match.at(2);
+      const maxVal = match.at(3);
+      const body = match.at(4);
+      const macroName = match.at(5);
       const bodyLines = body.split('\n').map(function(l) {
         const c = compileLine(l, ctx);
         return c ? '    ' + c : '';
@@ -230,11 +229,11 @@ function compileEletemon() {
     const cycleMatch = clean.match(/Cycle\s*\{([\s\S]*)\}/);
     let loopBody = '';
     if (cycleMatch) {
-      const inner = cycleMatch[1];
+      const inner = cycleMatch.at(1);
       const lastBrace = inner.lastIndexOf('}');
       const cycleContent = lastBrace !== -1 ? inner.slice(0, lastBrace) : inner;
       let indent = 1;
-      const outLines = [];
+      const outLines = new Array();
       for (const rawLine of cycleContent.split('\n')) {
         const trimmed = rawLine.trim();
         if (!trimmed) continue;
@@ -257,7 +256,7 @@ function compileEletemon() {
     const butnArr = buildPinArray('butn', ctx.pins.butn);
 
     const varDecls = Object.entries(ctx.vars)
-      .map(function(entry) { return 'int ' + entry[0] + ' = ' + entry[1].min + ';'; })
+      .map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
       .join('\n');
 
     const cpp = [
