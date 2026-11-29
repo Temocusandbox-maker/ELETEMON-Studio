@@ -134,6 +134,7 @@ function compileLine(line, ctx) {
     const val = mCond.at(3).trim();
 
     if (target.startsWith('brd[')) {
+      ctx.usesBoard = true;
       return kw + ' (BOARD_NAME == ' + val + ') {';
     }
 
@@ -145,6 +146,7 @@ function compileLine(line, ctx) {
       }
       const mHold = val.match(/^p\(\s*([0-9]+)\s*,\s*(MS|S)\s*\)$/i);
       if (mHold) {
+        ctx.usesHold = true;
         const holdMs = mHold.at(2).toUpperCase() === 'S' ? parseInt(mHold.at(1), 10) * 1000 : parseInt(mHold.at(1), 10);
         return kw + ' (checkHold(' + idx + ', ' + holdMs + ')) {';
       }
@@ -159,6 +161,9 @@ function compileLine(line, ctx) {
 function buildPinArray(type, obj) {
   const keys = Object.keys(obj).map(Number);
   const maxIdx = keys.length ? Math.max.apply(null, keys) : 0;
+  if (maxIdx === 0) {
+    return { maxIdx: 0, code: '' };
+  }
   const arr = new Array();
   arr.push(0);
   for (let i = 1; i <= maxIdx; i++) {
@@ -177,6 +182,8 @@ function compileEletemon() {
 
     const ctx = {
       boardName: 'Arduino_UNO_r3',
+      usesBoard: false,
+      usesHold: false,
       pins: { led: {}, rgb_led: {}, butn: {} },
       rgbColors: {},
       vars: {},
@@ -228,7 +235,7 @@ function compileEletemon() {
       );
     }
 
-    const cycleMatch = clean.match(/Cycle\s*\{([\s\S]*)\}/);
+    const cycleMatch = clean.match(/Cycle\s*\{([\s\S]*)\}/i);
     let loopBody = '';
     if (cycleMatch) {
       const inner = cycleMatch.at(1);
@@ -261,66 +268,75 @@ function compileEletemon() {
       .map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
       .join('\n');
 
-    const cpp = [
-      '// Сгенерировано компилятором ELETEMON Studio v1.0',
-      '#include <Arduino.h>',
-      '',
-      'String BOARD_NAME = "' + ctx.boardName + '";',
-      '',
-      ledArr.code,
-      rgbArr.code,
-      butnArr.code,
-      '',
-      varDecls,
-      'unsigned long butnHoldStart[' + (butnArr.maxIdx + 1) + '] = {0};',
-      '',
-      'bool checkHold(int idx, unsigned long ms) {',
-      '  if (digitalRead(butnPins[idx]) == LOW) {',
-      '    if (butnHoldStart[idx] == 0) butnHoldStart[idx] = millis();',
-      '    if (millis() - butnHoldStart[idx] >= ms) {',
-      '      butnHoldStart[idx] = 0;',
-      '      return true;',
-      '    }',
-      '  } else {',
-      '    butnHoldStart[idx] = 0;',
-      '  }',
-      '  return false;',
-      '}',
-      '',
-      ctx.macros.join('\n\n'),
-      '',
-      'void setup() {',
-      '  for (int i = 1; i <= ' + ledArr.maxIdx + '; i++) pinMode(ledPins[i], OUTPUT);',
-      '  for (int i = 1; i <= ' + rgbArr.maxIdx + '; i++) pinMode(rgb_ledPins[i], OUTPUT);',
-      '  for (int i = 1; i <= ' + butnArr.maxIdx + '; i++) pinMode(butnPins[i], INPUT_PULLUP);',
-      '}',
-      '',
-      'void loop() {',
-      loopBody,
-      '}'
-    ].join('\n');
+    const lines = new Array();
+    lines.push('// Сгенерировано компилятором ELETEMON Studio v1.1');
+    lines.push('#include <Arduino.h>');
+    lines.push('');
 
-    document.getElementById('output').value = cpp;
-    document.getElementById('status').textContent = 'Компиляция прошла успешно! Код готов к запуску на плате Arduino UNO R3.';
-  } catch (err) {
-    document.getElementById('status').textContent = 'Ошибка компиляции: ' + err.message;
-  }
+    if (ctx.usesBoard) {
+      lines.push('String BOARD_NAME = "' + ctx.boardName + '";');
+      lines.push('');
+    }
+
+    if (ledArr.code) lines.push(ledArr.code);
+    if (rgbArr.code) lines.push(rgbArr.code);
+    if (butnArr.code) lines.push(butnArr.code);
+    if (ledArr.code || rgbArr.code || butnArr.code) lines.push('');
+
+    if (varDecls) {
+      lines.push(varDecls);
+      lines.push('');
+    }
+
+    if (ctx.usesHold && butnArr.maxIdx > 0) {
+      lines.push('unsigned long butnHoldStart[' + (butnArr.maxIdx + 1) + '] = {0};');
+      lines.push('');
+      lines.push('bool checkHold(int idx, unsigned long ms) {');
+      lines.push('  if (digitalRead(butnPins[idx]) == LOW) {');
+      lines.push('    if (butnHoldStart[idx] == 0) butnHoldStart[idx] = millis();');
+      lines.push('    if (millis() - butnHoldStart[idx] >= ms) {');
+      lines.push('      butnHoldStart[idx] = 0;');
+      lines.push('      return true;');
+      lines.push('    }');
+      lines.push('  } else {');
+      lines.push('    butnHoldStart[idx] = 0;');
+      lines.push('  }');
+      lines.push('  return false;');
+      lines.push('}');
+      lines.push('');
+    }
+
+    if (ctx.macros.length > 0) {
+      lines.push(ctx.macros.join('\n\n'));
+      lines.push('');
+    }
+
+    lines.push('void setup() {');
+    if (ledArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + ledArr.maxIdx + '; i++) pinMode(ledPins[i], OUTPUT);');
+    if (rgbArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + rgbArr.maxIdx + '; i++) pinMode(rgb_ledPins[i], OUTPUT);');
+    if (butnArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + butnArr.maxIdx + '; i++) pinMode(butnPins[i], INPUT_PULLUP);');
+    lines.push('}');
+    lines.push('');
+lines.push('void loop() {');
+lines.push(loopBody);
+lines.push('}');
+document.getElementById('output').value = lines.join('\n');
+document.getElementById('status').textContent = 'Компиляция прошла успешно! Лишний код автоматически убран.';
+} catch (err) {
+document.getElementById('status').textContent = 'Ошибка компиляции: ' + err.message;
 }
-
+}
 function loadExample() {
-  document.getElementById('source').value = DEFAULT_CODE;
-  compileEletemon();
+document.getElementById('source').value = DEFAULT_CODE;
+compileEletemon();
 }
-
 function copyCode() {
-  const out = document.getElementById('output');
-  out.select();
-  document.execCommand('copy');
-  document.getElementById('status').textContent = 'Скетч Arduino C++ скопирован в буфер обмена!';
+const out = document.getElementById('output');
+out.select();
+document.execCommand('copy');
+document.getElementById('status').textContent = 'Скетч Arduino C++ скопирован в буфер обмена!';
 }
-
 document.getElementById('btn-compile').addEventListener('click', compileEletemon);
 document.getElementById('btn-copy').addEventListener('click', copyCode);
 document.getElementById('btn-reset').addEventListener('click', loadExample);
-
 loadExample();
