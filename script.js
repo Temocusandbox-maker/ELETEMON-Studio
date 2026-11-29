@@ -119,15 +119,15 @@ function compileLine(line, ctx) {
     return mAssign.at(1) + ' = ' + mAssign.at(2).trim() + ';';
   }
 
-  if (line === '_:') {
+  if (line === '_:' || line === '_') {
     return '}';
   }
 
-  if (line === 'gsof:') {
+  if (line === 'gsof:' || line === 'gsof') {
     return '} else {';
   }
 
-  const mCond = line.match(/^(sof|dsof)\s+<([^>]+)>\s*@=\s*(.+):$/);
+  const mCond = line.match(/^(sof|dsof)\s+<([^>]+)>\s*@=\s*(.+?):?$/);
   if (mCond) {
     const kw = mCond.at(1) === 'sof' ? 'if' : '} else if';
     const target = mCond.at(2).trim();
@@ -190,7 +190,7 @@ function compileEletemon() {
       macros: new Array()
     };
 
-    const pinRegex = /PIN\[([a-zA-Z_]+):([0-9]+)\]\s*=\s*([0-9]+)\s*:/g;
+    const pinRegex = /PIN\[([a-zA-Z_]+):([0-9]+)\]\s*=\s*([0-9]+)\s*:?/g;
     let match;
     while ((match = pinRegex.exec(clean)) !== null) {
       const type = match.at(1);
@@ -200,7 +200,7 @@ function compileEletemon() {
       ctx.pins[type][idx] = pin;
     }
 
-    const rgbRegex = /COLOR;PIN\[rgb_led:([0-9]+)\]\s*=\s*color\.rgb\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\)\s*;\s*([0-9]+)\s*:/g;
+    const rgbRegex = /COLOR;PIN\[rgb_led:([0-9]+)\]\s*=\s*color\.rgb\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\)\s*;\s*([0-9]+)\s*:?/g;
     while ((match = rgbRegex.exec(clean)) !== null) {
       const idx = parseInt(match.at(1), 10);
       ctx.pins.rgb_led[idx] = parseInt(match.at(5), 10);
@@ -246,14 +246,14 @@ function compileEletemon() {
       for (const rawLine of cycleContent.split('\n')) {
         const trimmed = rawLine.trim();
         if (!trimmed) continue;
-        if (trimmed === '_:' || trimmed === 'gsof:' || trimmed.startsWith('dsof ')) {
+        if (trimmed === '_:' || trimmed === '_' || trimmed === 'gsof:' || trimmed === 'gsof' || trimmed.startsWith('dsof ')) {
           indent = Math.max(1, indent - 1);
         }
         const compiled = compileLine(trimmed, ctx);
         if (compiled) {
           outLines.push('  '.repeat(indent) + compiled);
         }
-        if (trimmed.endsWith(':')) {
+        if (trimmed.endsWith(':') || trimmed.startsWith('sof ') || trimmed.startsWith('dsof ') || trimmed === 'gsof') {
           indent++;
         }
       }
@@ -269,7 +269,7 @@ function compileEletemon() {
       .join('\n');
 
     const lines = new Array();
-    lines.push('// Сгенерировано компилятором ELETEMON Studio v1.1');
+    lines.push('// Сгенерировано компилятором ELETEMON Studio v1.3 (.etmn)');
     lines.push('#include <Arduino.h>');
     lines.push('');
 
@@ -313,15 +313,15 @@ function compileEletemon() {
 
     lines.push('void setup() {');
     if (ledArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + ledArr.maxIdx + '; i++) pinMode(ledPins[i], OUTPUT);');
-    if (rgbArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + rgbArr.maxIdx + '; i++) pinMode(rgb_ledPins[i], OUTPUT);');
-    if (butnArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + butnArr.maxIdx + '; i++) pinMode(butnPins[i], INPUT_PULLUP);');
-    lines.push('}');
-    lines.push('');
+if (rgbArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + rgbArr.maxIdx + '; i++) pinMode(rgb_ledPins[i], OUTPUT);');
+if (butnArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + butnArr.maxIdx + '; i++) pinMode(butnPins[i], INPUT_PULLUP);');
+lines.push('}');
+lines.push('');
 lines.push('void loop() {');
 lines.push(loopBody);
 lines.push('}');
 document.getElementById('output').value = lines.join('\n');
-document.getElementById('status').textContent = 'Компиляция прошла успешно! Лишний код автоматически убран.';
+document.getElementById('status').textContent = 'Компиляция прошла успешно! Код готов.';
 } catch (err) {
 document.getElementById('status').textContent = 'Ошибка компиляции: ' + err.message;
 }
@@ -336,7 +336,34 @@ out.select();
 document.execCommand('copy');
 document.getElementById('status').textContent = 'Скетч Arduino C++ скопирован в буфер обмена!';
 }
+function downloadEtmn() {
+const code = document.getElementById('source').value;
+const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url;
+a.download = 'main.etmn';
+a.click();
+URL.revokeObjectURL(url);
+document.getElementById('status').textContent = 'Файл main.etmn сохранён на устройство!';
+}
+function openEtmnFile(e) {
+const file = e.target.files.item(0);
+if (!file) return;
+const reader = new FileReader();
+reader.onload = function(ev) {
+document.getElementById('source').value = ev.target.result;
+compileEletemon();
+document.getElementById('status').textContent = 'Загружен файл: ' + file.name;
+};
+reader.readAsText(file);
+}
 document.getElementById('btn-compile').addEventListener('click', compileEletemon);
 document.getElementById('btn-copy').addEventListener('click', copyCode);
+document.getElementById('btn-download').addEventListener('click', downloadEtmn);
+document.getElementById('btn-open').addEventListener('click', function() {
+document.getElementById('file-input').click();
+});
+document.getElementById('file-input').addEventListener('change', openEtmnFile);
 document.getElementById('btn-reset').addEventListener('click', loadExample);
 loadExample();
