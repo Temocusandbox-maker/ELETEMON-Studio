@@ -389,7 +389,7 @@ const varDecls = Object.entries(ctx.vars)
 .map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
 .join('\n');
 const lines = new Array();
-lines.push('// Сгенерировано компилятором ELETEMON Studio v1.7 (.etmn)');
+lines.push('// Сгенерировано компилятором ELETEMON Studio v1.7.1 (.etmn)');
 lines.push('#include <Arduino.h>');
 lines.push('');
 if (ctx.usesBoard) {
