@@ -24,7 +24,15 @@ function stripComments(code) {
   return code.replace(/\|\|[\s\S]*?\|\|/g, '');
 }
 
-function legIndex(leg) {
+function legKey(leg) {
+  const clean = leg.trim().toLowerCase();
+  if (clean === 'h1') return 'p1';
+  if (clean === 'h2') return 'p2';
+  if (clean === 'h3') return 'p3';
+  return '';
+}
+
+function legNum(leg) {
   const clean = leg.trim().toLowerCase();
   if (clean === 'h1') return 1;
   if (clean === 'h2') return 2;
@@ -56,7 +64,7 @@ function compileLine(line, ctx) {
     if (leg === 'lk') {
       return '// lk (COM) подключён к GND';
     }
-    const lIdx = legIndex(leg);
+    const lIdx = legNum(leg);
     return 'digitalWrite(rgb_ledPins[' + idx + '][' + lIdx + '], ' + state + ');';
   }
 
@@ -186,10 +194,10 @@ function parseHardwareBlocks(clean, ctx) {
     while ((m = shortRgb.exec(body)) !== null) {
       if (devType === 'rgb_led') {
         const idx = parseInt(m.at(1), 10);
-        const lIdx = legIndex(m.at(2));
+        const key = legKey(m.at(2));
         const pin = parseInt(m.at(3), 10);
-        if (!ctx.rgbLegs[idx]) ctx.rgbLegs[idx] = { 1: 0, 2: 0, 3: 0 };
-        if (lIdx > 0) ctx.rgbLegs[idx][lIdx] = pin;
+        if (!ctx.rgbLegs[idx]) ctx.rgbLegs[idx] = { p1: 0, p2: 0, p3: 0 };
+        if (key) ctx.rgbLegs[idx][key] = pin;
       }
     }
 
@@ -215,10 +223,10 @@ function parseHardwareBlocks(clean, ctx) {
   const fullRgbRegex = /PIN\[rgb_led:([0-9]+)\s*,\s*(H1|H2|H3|lk)\]\s*=\s*([0-9]+)\s*[:;]?/gi;
   while ((match = fullRgbRegex.exec(clean)) !== null) {
     const idx = parseInt(match.at(1), 10);
-    const lIdx = legIndex(match.at(2));
+    const key = legKey(match.at(2));
     const pin = parseInt(match.at(3), 10);
-    if (!ctx.rgbLegs[idx]) ctx.rgbLegs[idx] = { 1: 0, 2: 0, 3: 0 };
-    if (lIdx > 0) ctx.rgbLegs[idx][lIdx] = pin;
+    if (!ctx.rgbLegs[idx]) ctx.rgbLegs[idx] = { p1: 0, p2: 0, p3: 0 };
+    if (key) ctx.rgbLegs[idx][key] = pin;
   }
 
   const fullPinRegex = /PIN\[([a-zA-Z_]+):([0-9]+)\]\s*=\s*([0-9]+)\s*[:;]?/g;
@@ -256,9 +264,9 @@ function buildWokwiDiagram(ctx) {
       attrs: { common: 'cathode' }
     });
     connections.push([id + ':COM', 'uno:GND.1', 'black', ['v0']]);
-    if (legs[1] > 0) connections.push([id + ':R', 'uno:' + legs[1], 'red', ['v0']]);
-    if (legs[2] > 0) connections.push([id + ':G', 'uno:' + legs[2], 'green', ['v0']]);
-    if (legs[3] > 0) connections.push([id + ':B', 'uno:' + legs[3], 'blue', ['v0']]);
+    if (legs.p1 > 0) connections.push([id + ':R', 'uno:' + legs.p1, 'red', ['v0']]);
+    if (legs.p2 > 0) connections.push([id + ':G', 'uno:' + legs.p2, 'green', ['v0']]);
+    if (legs.p3 > 0) connections.push([id + ':B', 'uno:' + legs.p3, 'blue', ['v0']]);
   });
 
   const ledColors = ['red', 'yellow', 'green', 'blue', 'orange', 'white'];
@@ -295,13 +303,13 @@ function buildWokwiDiagram(ctx) {
     const pin = ctx.pins.butn[idx];
     if (pin > 0) {
       const btnId = 'btn' + idx;
-      parts.push({
-        type: 'wokwi-pushbutton',
-        id: btnId,
-        top: -90,
-        left: 130 + i * 75,
-        attrs: { color: 'green', xray: '1' }
-      });
+parts.push({
+type: 'wokwi-pushbutton',
+id: btnId,
+top: -90,
+left: 130 + i * 75,
+attrs: { color: 'green', xray: '1' }
+});
 connections.push([btnId + ':2.r', 'uno:GND.1', 'black', ['h0']]);
 connections.push([btnId + ':1.r', 'uno:' + pin, 'green', ['v0']]);
 }
@@ -389,7 +397,7 @@ const varDecls = Object.entries(ctx.vars)
 .map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
 .join('\n');
 const lines = new Array();
-lines.push('// Сгенерировано компилятором ELETEMON Studio v1.7.3 (.etmn)');
+lines.push('// Сгенерировано компилятором ELETEMON Studio v1.8 (.etmn)');
 lines.push('#include <Arduino.h>');
 lines.push('');
 if (ctx.usesBoard) {
@@ -401,8 +409,8 @@ if (maxRgb > 0) {
 const rows = new Array();
 rows.push('{0, 0, 0, 0}');
 for (let i = 1; i <= maxRgb; i++) {
-const r = ctx.rgbLegs[i] || { 1: 0, 2: 0, 3: 0 };
-rows.push('{0, ' + r[1] + ', ' + r[2] + ', ' + r[3] + '}');
+const r = ctx.rgbLegs[i] || { p1: 0, p2: 0, p3: 0 };
+rows.push('{0, ' + r.p1 + ', ' + r.p2 + ', ' + r.p3 + '}');
 }
 lines.push('const int rgb_ledPins[' + (maxRgb + 1) + '][4] = {' + rows.join(', ') + '};');
 }
