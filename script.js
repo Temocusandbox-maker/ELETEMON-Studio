@@ -202,6 +202,93 @@ function parseHardwareBlocks(clean, ctx) {
   }
 }
 
+function buildWokwiDiagram(ctx) {
+  const parts = new Array();
+  const connections = new Array();
+
+  parts.push({
+    type: 'wokwi-arduino-uno',
+    id: 'uno',
+    top: 0,
+    left: 0,
+    attrs: {}
+  });
+
+  const rgbKeys = Object.keys(ctx.rgbLegs).map(Number).sort(function(a, b) { return a - b; });
+  rgbKeys.forEach(function(idx, i) {
+    const legs = ctx.rgbLegs[idx];
+    const id = 'rgb' + idx;
+    parts.push({
+      type: 'wokwi-rgb-led',
+      id: id,
+      top: -120,
+      left: -105 + i * 70,
+      attrs: { common: 'cathode' }
+    });
+    connections.push([id + ':COM', 'uno:GND.1', 'black', ['v0']]);
+    if (legs[1] > 0) connections.push([id + ':R', 'uno:' + legs[1], 'red', ['v0']]);
+    if (legs[2] > 0) connections.push([id + ':G', 'uno:' + legs[2], 'green', ['v0']]);
+    if (legs[3] > 0) connections.push([id + ':B', 'uno:' + legs[3], 'blue', ['v0']]);
+  });
+
+  const ledColors = ['red', 'yellow', 'green', 'blue', 'orange', 'white'];
+  const ledKeys = Object.keys(ctx.pins.led).map(Number).sort(function(a, b) { return a - b; });
+  ledKeys.forEach(function(idx, i) {
+    const pin = ctx.pins.led[idx];
+    if (pin > 0) {
+      const ledId = 'led' + idx;
+      const resId = 'r' + idx;
+      const color = ledColors[(idx - 1) % ledColors.length];
+      const leftPos = 20 + i * 50;
+      parts.push({
+        type: 'wokwi-led',
+        id: ledId,
+        top: -120,
+        left: leftPos,
+        attrs: { color: color }
+      });
+      parts.push({
+        type: 'wokwi-resistor',
+        id: resId,
+        top: -50,
+        left: leftPos - 10,
+        attrs: { value: '220' }
+      });
+      connections.push(['uno:' + pin, resId + ':1', color, ['v0']]);
+      connections.push([resId + ':2', ledId + ':A', color, ['v0']]);
+      connections.push([ledId + ':C', 'uno:GND.1', 'black', ['v0']]);
+    }
+  });
+
+  const butnKeys = Object.keys(ctx.pins.butn).map(Number).sort(function(a, b) { return a - b; });
+  butnKeys.forEach(function(idx, i) {
+    const pin = ctx.pins.butn[idx];
+    if (pin > 0) {
+      const btnId = 'btn' + idx;
+      parts.push({
+        type: 'wokwi-pushbutton',
+        id: btnId,
+        top: -90,
+        left: 130 + i * 75,
+        attrs: { color: 'green', xray: '1' }
+      });
+      connections.push([btnId + ':2.r', 'uno:GND.1', 'black', ['h0']]);
+      connections.push([btnId + ':1.r', 'uno:' + pin, 'green', ['v0']]);
+    }
+  });
+
+  const diagram = {
+    version: 1,
+    author: 'Артём Гриб',
+    editor: 'wokwi',
+    parts: parts,
+    connections: connections,
+    dependencies: {}
+  };
+
+  return JSON.stringify(diagram, null, 2);
+}
+
 function compileEletemon() {
   try {
     const raw = document.getElementById('source').value;
@@ -234,75 +321,68 @@ function compileEletemon() {
       const maxVal = match.at(3);
       const body = match.at(4);
       const macroName = match.at(5);
-      const bodyLines = body.split('\n').map(function(l) {
-        const c = compileLine(l, ctx);
-        return c ? '    ' + c : '';
-      }).filter(Boolean).join('\n');
-
-      ctx.macros.push(
-        'void ' + macroName + '() {\n' +
-        '  for (int ' + iterVar + ' = 1; ' + iterVar + ' <= ' + maxVal + '; ' + iterVar + '++) {\n' +
-        bodyLines + '\n' +
-        '  }\n' +
-        '}'
-      );
-    }
-
-    const cycleMatch = clean.match(/Cycle\s*\{([\s\S]*)\}/i);
-    let loopBody = '';
-    if (cycleMatch) {
-      const inner = cycleMatch.at(1);
-      const lastBrace = inner.lastIndexOf('}');
-      const cycleContent = lastBrace !== -1 ? inner.slice(0, lastBrace) : inner;
-      let indent = 1;
-      const outLines = new Array();
-      for (const rawLine of cycleContent.split('\n')) {
-        const trimmed = rawLine.trim();
-        if (!trimmed) continue;
-        if (trimmed === '_:' || trimmed === '_' || trimmed === 'gsof:' || trimmed === 'gsof' || trimmed.startsWith('dsof ')) {
-          indent = Math.max(1, indent - 1);
-        }
-        const compiled = compileLine(trimmed, ctx);
-        if (compiled) {
-          outLines.push('  '.repeat(indent) + compiled);
-        }
-        if (trimmed.endsWith(':') || trimmed.startsWith('sof ') || trimmed.startsWith('dsof ') || trimmed === 'gsof') {
-          indent++;
-        }
-      }
-      loopBody = outLines.join('\n');
-    }
-
-    const ledArr = buildPinArray('led', ctx.pins.led);
-    const butnArr = buildPinArray('butn', ctx.pins.butn);
-    const rgbKeys = Object.keys(ctx.rgbLegs).map(Number);
-    const maxRgb = rgbKeys.length ? Math.max.apply(null, rgbKeys) : 0;
-
-    const varDecls = Object.entries(ctx.vars)
-      .map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
-      .join('\n');
-
-    const lines = new Array();
-    lines.push('// Сгенерировано компилятором ELETEMON Studio v1.5 (.etmn)');
-    lines.push('#include <Arduino.h>');
-    lines.push('');
-
-    if (ctx.usesBoard) {
-      lines.push('String BOARD_NAME = "' + ctx.boardName + '";');
-      lines.push('');
-    }
-
-    if (ledArr.code) lines.push(ledArr.code);
-    if (maxRgb > 0) {
-      const rows = new Array();
-      rows.push('{0, 0, 0, 0}');
-      for (let i = 1; i <= maxRgb; i++) {
-        const r = ctx.rgbLegs[i] || { 1: 0, 2: 0, 3: 0 };
-        rows.push('{0, ' + r + ', ' + r + ', ' + r + '}');
-      }
-      lines.push('const int rgb_ledPins[' + (maxRgb + 1) + '] = {' + rows.join(', ') + '};');
-    }
-    if (butnArr.code) lines.push(butnArr.code);
+const bodyLines = body.split('\n').map(function(l) {
+const c = compileLine(l, ctx);
+return c ? '    ' + c : '';
+}).filter(Boolean).join('\n');
+ctx.macros.push(
+'void ' + macroName + '() {\n' +
+'  for (int ' + iterVar + ' = 1; ' + iterVar + ' <= ' + maxVal + '; ' + iterVar + '++) {\n' +
+bodyLines + '\n' +
+'  }\n' +
+'}'
+);
+}
+const cycleMatch = clean.match(/Cycle\s*{([\s\S]*)}/i);
+let loopBody = '';
+if (cycleMatch) {
+const inner = cycleMatch.at(1);
+const lastBrace = inner.lastIndexOf('}');
+const cycleContent = lastBrace !== -1 ? inner.slice(0, lastBrace) : inner;
+let indent = 1;
+const outLines = new Array();
+for (const rawLine of cycleContent.split('\n')) {
+const trimmed = rawLine.trim();
+if (!trimmed) continue;
+if (trimmed === ':' || trimmed === '' || trimmed === 'gsof:' || trimmed === 'gsof' || trimmed.startsWith('dsof ')) {
+indent = Math.max(1, indent - 1);
+}
+const compiled = compileLine(trimmed, ctx);
+if (compiled) {
+outLines.push('  '.repeat(indent) + compiled);
+}
+if (trimmed.endsWith(':') || trimmed.startsWith('sof ') || trimmed.startsWith('dsof ') || trimmed === 'gsof') {
+indent++;
+}
+}
+loopBody = outLines.join('\n');
+}
+const ledArr = buildPinArray('led', ctx.pins.led);
+const butnArr = buildPinArray('butn', ctx.pins.butn);
+const rgbKeys = Object.keys(ctx.rgbLegs).map(Number);
+const maxRgb = rgbKeys.length ? Math.max.apply(null, rgbKeys) : 0;
+const varDecls = Object.entries(ctx.vars)
+.map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
+.join('\n');
+const lines = new Array();
+lines.push('// Сгенерировано компилятором ELETEMON Studio v1.6 (.etmn)');
+lines.push('#include <Arduino.h>');
+lines.push('');
+if (ctx.usesBoard) {
+lines.push('String BOARD_NAME = "' + ctx.boardName + '";');
+lines.push('');
+}
+if (ledArr.code) lines.push(ledArr.code);
+if (maxRgb > 0) {
+const rows = new Array();
+rows.push('{0, 0, 0, 0}');
+for (let i = 1; i <= maxRgb; i++) {
+const r = ctx.rgbLegs[i] || { 1: 0, 2: 0, 3: 0 };
+rows.push('{0, ' + r + ', ' + r + ', ' + r + '}');
+}
+lines.push('const int rgb_ledPins[' + (maxRgb + 1) + '] = {' + rows.join(', ') + '};');
+}
+if (butnArr.code) lines.push(butnArr.code);
 if (ledArr.code || maxRgb > 0 || butnArr.code) lines.push('');
 if (varDecls) {
 lines.push(varDecls);
@@ -345,9 +425,30 @@ lines.push('void loop() {');
 lines.push(loopBody);
 lines.push('}');
 document.getElementById('output').value = lines.join('\n');
-document.getElementById('status').textContent = 'Компиляция прошла успешно! Код готов.';
+document.getElementById('output-json').value = buildWokwiDiagram(ctx);
+document.getElementById('status').textContent = 'Скомпилированы Arduino C++ и Wokwi diagram.json!';
 } catch (err) {
 document.getElementById('status').textContent = 'Ошибка компиляции: ' + err.message;
+}
+}
+function showTab(mode) {
+const outCpp = document.getElementById('output');
+const outJson = document.getElementById('output-json');
+const tabCpp = document.getElementById('tab-cpp');
+const tabJson = document.getElementById('tab-json');
+const hint = document.getElementById('out-hint');
+if (mode === 'json') {
+outCpp.hidden = true;
+outJson.hidden = false;
+tabCpp.classList.remove('active');
+tabJson.classList.add('active');
+hint.textContent = 'Вставь во вкладку diagram.json в Wokwi';
+} else {
+outCpp.hidden = false;
+outJson.hidden = true;
+tabCpp.classList.add('active');
+tabJson.classList.remove('active');
+hint.textContent = 'Готово для Arduino IDE и Wokwi';
 }
 }
 function loadExample() {
@@ -355,10 +456,18 @@ document.getElementById('source').value = DEFAULT_CODE;
 compileEletemon();
 }
 function copyCode() {
+showTab('cpp');
 const out = document.getElementById('output');
 out.select();
 document.execCommand('copy');
 document.getElementById('status').textContent = 'Скетч Arduino C++ скопирован в буфер обмена!';
+}
+function copyJson() {
+showTab('json');
+const outJson = document.getElementById('output-json');
+outJson.select();
+document.execCommand('copy');
+document.getElementById('status').textContent = 'Wokwi diagram.json скопирован в буфер обмена!';
 }
 function downloadEtmn() {
 const code = document.getElementById('source').value;
@@ -384,10 +493,13 @@ reader.readAsText(file);
 }
 document.getElementById('btn-compile').addEventListener('click', compileEletemon);
 document.getElementById('btn-copy').addEventListener('click', copyCode);
+document.getElementById('btn-copy-json').addEventListener('click', copyJson);
 document.getElementById('btn-download').addEventListener('click', downloadEtmn);
 document.getElementById('btn-open').addEventListener('click', function() {
 document.getElementById('file-input').click();
 });
 document.getElementById('file-input').addEventListener('change', openEtmnFile);
 document.getElementById('btn-reset').addEventListener('click', loadExample);
+document.getElementById('tab-cpp').addEventListener('click', function() { showTab('cpp'); });
+document.getElementById('tab-json').addEventListener('click', function() { showTab('json'); });
 loadExample();
