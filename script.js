@@ -1,35 +1,22 @@
 const DEFAULT_CODE = [
-  '~rgb_led[1;1] {',
-  '  PIN[1, H1] = 12;',
-  '  PIN[1, H2] = 13;',
+  '~rgb_led[1;2] {',
+  '  COLOR[1] = color.rgb(255, 0, 255);',
+  '  PIN[1, H1] = 13;',
+  '  PIN[1, H2] = 12;',
   '  PIN[1, H3] = 11;',
+  '  COLOR[2] = color.rgb(255, 255, 0);',
+  '  PIN[2, H1] = 10;',
+  '  PIN[2, H2] = 9;',
+  '  PIN[2, H3] = 8;',
   '}',
   '',
-  '~butn[1;1] {',
-  '  PIN[1] = 2;',
-  '}',
-  '',
-  'Cycle {',
-  '  sof <butn> @= k:',
-  '    POWER[rgb_led:1, H1];',
-  '    UNPOWER[rgb_led:1, H2];',
-  '    UNPOWER[rgb_led:1, H3];',
-  '    funwait(250, MS);',
-  '',
-  '    UNPOWER[rgb_led:1, H1];',
-  '    POWER[rgb_led:1, H3];',
-  '    UNPOWER[rgb_led:1, H2];',
-  '    funwait(250, MS);',
-  '',
-  '    UNPOWER[rgb_led:1, H1];',
-  '    UNPOWER[rgb_led:1, H3];',
-  '    POWER[rgb_led:1, H2];',
-  '    funwait(250, MS);',
-  '  gsof:',
-  '    UNPOWER[rgb_led:1, H1];',
-  '    UNPOWER[rgb_led:1, H2];',
-  '    UNPOWER[rgb_led:1, H3];',
-  '  _:',
+  'cycle {',
+  '  POWER[rgb_led:1]',
+  '  UNPOWER[rgb_led:2]',
+  '  funwait(250, MS)',
+  '  UNPOWER[rgb_led:1]',
+  '  POWER[rgb_led:2]',
+  '  funwait(250, MS)',
   '}'
 ].join('\n');
 
@@ -71,6 +58,27 @@ function compileLine(line, ctx) {
     }
     const lIdx = legIndex(leg);
     return 'digitalWrite(rgb_ledPins[' + idx + '][' + lIdx + '], ' + state + ');';
+  }
+
+  const mRgbAll = line.match(/^(POWER|UNPOWER)\[rgb_led:([0-9]+)(?:;([0-9]+))?\][:;]?$/i);
+  if (mRgbAll) {
+    const isPower = mRgbAll.at(1).toUpperCase() === 'POWER';
+    const start = parseInt(mRgbAll.at(2), 10);
+    const end = mRgbAll.at(3) ? parseInt(mRgbAll.at(3), 10) : start;
+    const cmds = new Array();
+    for (let idx = start; idx <= end; idx++) {
+      const col = ctx.rgbColors[idx] || { r: 255, g: 255, b: 255 };
+      if (isPower) {
+        cmds.push('analogWrite(rgb_ledPins[' + idx + '][1], ' + col.r + ');');
+        cmds.push('analogWrite(rgb_ledPins[' + idx + '][2], ' + col.g + ');');
+        cmds.push('analogWrite(rgb_ledPins[' + idx + '][3], ' + col.b + ');');
+      } else {
+        cmds.push('analogWrite(rgb_ledPins[' + idx + '][1], 0);');
+        cmds.push('analogWrite(rgb_ledPins[' + idx + '][2], 0);');
+        cmds.push('analogWrite(rgb_ledPins[' + idx + '][3], 0);');
+      }
+    }
+    return cmds.join(' ');
   }
 
   const mPow = line.match(/^(POWER|UNPOWER)\[([a-zA-Z_]+):([a-zA-Z0-9_]+)(?:;([0-9]+))?\][:;]?$/);
@@ -161,8 +169,20 @@ function parseHardwareBlocks(clean, ctx) {
     const devType = match.at(1);
     const body = match.at(2);
 
-    const shortRgb = /PIN\[([0-9]+)\s*,\s*(H1|H2|H3|lk)\]\s*=\s*([0-9]+)\s*[:;]?/gi;
+    const shortColor = /COLOR\[([0-9]+)\]\s*=\s*color\.rgb\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\)\s*[:;]?/gi;
     let m;
+    while ((m = shortColor.exec(body)) !== null) {
+      if (devType === 'rgb_led') {
+        const idx = parseInt(m.at(1), 10);
+        ctx.rgbColors[idx] = {
+          r: parseInt(m.at(2), 10),
+          g: parseInt(m.at(3), 10),
+          b: parseInt(m.at(4), 10)
+        };
+      }
+    }
+
+    const shortRgb = /PIN\[([0-9]+)\s*,\s*(H1|H2|H3|lk)\]\s*=\s*([0-9]+)\s*[:;]?/gi;
     while ((m = shortRgb.exec(body)) !== null) {
       if (devType === 'rgb_led') {
         const idx = parseInt(m.at(1), 10);
@@ -180,6 +200,16 @@ function parseHardwareBlocks(clean, ctx) {
       if (!ctx.pins[devType]) ctx.pins[devType] = {};
       ctx.pins[devType][idx] = pin;
     }
+  }
+
+  const fullColorRegex = /COLOR\[rgb_led:([0-9]+)\]\s*=\s*color\.rgb\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\)\s*[:;]?/gi;
+  while ((match = fullColorRegex.exec(clean)) !== null) {
+    const idx = parseInt(match.at(1), 10);
+    ctx.rgbColors[idx] = {
+      r: parseInt(match.at(2), 10),
+      g: parseInt(match.at(3), 10),
+      b: parseInt(match.at(4), 10)
+    };
   }
 
   const fullRgbRegex = /PIN\[rgb_led:([0-9]+)\s*,\s*(H1|H2|H3|lk)\]\s*=\s*([0-9]+)\s*[:;]?/gi;
@@ -270,57 +300,51 @@ function buildWokwiDiagram(ctx) {
         id: btnId,
         top: -90,
         left: 130 + i * 75,
-        attrs: { color: 'green', xray: '1' }
-      });
-      connections.push([btnId + ':2.r', 'uno:GND.1', 'black', ['h0']]);
-      connections.push([btnId + ':1.r', 'uno:' + pin, 'green', ['v0']]);
-    }
-  });
-
-  const diagram = {
-    version: 1,
-    author: 'Артём Гриб',
-    editor: 'wokwi',
-    parts: parts,
-    connections: connections,
-    dependencies: {}
-  };
-
-  return JSON.stringify(diagram, null, 2);
+attrs: { color: 'green', xray: '1' }
+});
+connections.push([btnId + ':2.r', 'uno:GND.1', 'black', ['h0']]);
+connections.push([btnId + ':1.r', 'uno:' + pin, 'green', ['v0']]);
 }
-
+});
+const diagram = {
+version: 1,
+author: 'Артём Гриб',
+editor: 'wokwi',
+parts: parts,
+connections: connections,
+dependencies: {}
+};
+return JSON.stringify(diagram, null, 2);
+}
 function compileEletemon() {
-  try {
-    const raw = document.getElementById('source').value;
-    const clean = stripComments(raw);
-
-    const ctx = {
-      boardName: 'Arduino_UNO_r3',
-      usesBoard: false,
-      usesHold: false,
-      pins: { led: {}, butn: {} },
-      rgbLegs: {},
-      vars: {},
-      macros: new Array()
-    };
-
-    parseHardwareBlocks(clean, ctx);
-
-    const varRegex = /\*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([0-9]+)(?:;([0-9]+))?/g;
-    let match;
-    while ((match = varRegex.exec(clean)) !== null) {
-      const name = match.at(1);
-      const vMin = parseInt(match.at(2), 10);
-      const vMax = match.at(3) !== undefined ? parseInt(match.at(3), 10) : vMin;
-      ctx.vars[name] = { min: vMin, max: vMax };
-    }
-
-    const repRegex = /rep\(\s*([a-zA-Z_]+)\[\*([a-zA-Z_]+):([0-9]+)\]\s*,\s*'[^']+'\s*,\s*COMMAND\s*\{([\s\S]*?)\}\s*n\s*=\s*([a-zA-Z0-9_]+)\s*\)/g;
-    while ((match = repRegex.exec(clean)) !== null) {
-      const iterVar = match.at(2);
-      const maxVal = match.at(3);
-      const body = match.at(4);
-      const macroName = match.at(5);
+try {
+const raw = document.getElementById('source').value;
+const clean = stripComments(raw);
+const ctx = {
+boardName: 'Arduino_UNO_r3',
+usesBoard: false,
+usesHold: false,
+pins: { led: {}, butn: {} },
+rgbLegs: {},
+rgbColors: {},
+vars: {},
+macros: new Array()
+};
+parseHardwareBlocks(clean, ctx);
+const varRegex = /*([a-zA-Z_][a-zA-Z0-9_])\s=\s*([0-9]+)(?:;([0-9]+))?/g;
+let match;
+while ((match = varRegex.exec(clean)) !== null) {
+const name = match.at(1);
+const vMin = parseInt(match.at(2), 10);
+const vMax = match.at(3) !== undefined ? parseInt(match.at(3), 10) : vMin;
+ctx.vars[name] = { min: vMin, max: vMax };
+}
+const repRegex = /rep\s*([a-zA-Z_]+)\[\*([a-zA-Z_]+):([0-9]+)\]\s*,\s*'[^']+'\s*,\s*COMMAND\s*\{([\s\S]*?)\}\s*n\s*=\s*([a-zA-Z0-9_]+)\s*/g;
+while ((match = repRegex.exec(clean)) !== null) {
+const iterVar = match.at(2);
+const maxVal = match.at(3);
+const body = match.at(4);
+const macroName = match.at(5);
 const bodyLines = body.split('\n').map(function(l) {
 const c = compileLine(l, ctx);
 return c ? '    ' + c : '';
@@ -365,7 +389,7 @@ const varDecls = Object.entries(ctx.vars)
 .map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
 .join('\n');
 const lines = new Array();
-lines.push('// Сгенерировано компилятором ELETEMON Studio v1.6.1 (.etmn)');
+lines.push('// Сгенерировано компилятором ELETEMON Studio v1.7 (.etmn)');
 lines.push('#include <Arduino.h>');
 lines.push('');
 if (ctx.usesBoard) {
