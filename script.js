@@ -38,21 +38,21 @@ function compileLine(line, ctx) {
 
   const mRepeat = line.match(/^repeat\.([a-zA-Z0-9_]+)[:;]?$/);
   if (mRepeat) {
-    return mRepeat[1] + '();';
+    return mRepeat.at(1) + '();';
   }
 
   const mPrk = line.match(/^prk\[([a-zA-Z0-9_]+)\][:;]?$/);
   if (mPrk) {
-    const v = mPrk[1];
+    const v = mPrk.at(1);
     const info = ctx.vars[v] || { min: 0, max: 1 };
     return v + ' = (' + v + ' >= ' + info.max + ') ? ' + info.min + ' : (' + v + ' + 1);';
   }
 
   const mRgbLeg = line.match(/^(POWER|UNPOWER)\[rgb_led:([0-9]+)\s*,\s*(H1|H2|H3|lk)\][:;]?$/i);
   if (mRgbLeg) {
-    const state = mRgbLeg[1].toUpperCase() === 'POWER' ? 'HIGH' : 'LOW';
-    const idx = mRgbLeg[2];
-    const leg = mRgbLeg[3].toLowerCase();
+    const state = mRgbLeg.at(1).toUpperCase() === 'POWER' ? 'HIGH' : 'LOW';
+    const idx = mRgbLeg.at(2);
+    const leg = mRgbLeg.at(3).toLowerCase();
     if (leg === 'lk') {
       return '// lk (COM) подключён к GND';
     }
@@ -62,10 +62,10 @@ function compileLine(line, ctx) {
 
   const mRgbAll = line.match(/^(POWER|UNPOWER)\[rgb_led:([0-9]+)(?:;([0-9]+))?\][:;]?$/i);
   if (mRgbAll) {
-    const isPower = mRgbAll[1].toUpperCase() === 'POWER';
-    const start = parseInt(mRgbAll[2], 10);
-    const end = mRgbAll[3] ? parseInt(mRgbAll[3], 10) : start;
-    const cmds = [];
+    const isPower = mRgbAll.at(1).toUpperCase() === 'POWER';
+    const start = parseInt(mRgbAll.at(2), 10);
+    const end = mRgbAll.at(3) ? parseInt(mRgbAll.at(3), 10) : start;
+    const cmds = new Array();
     for (let idx = start; idx <= end; idx++) {
       const col = ctx.rgbColors[idx] || { r: 255, g: 255, b: 255 };
       if (isPower) {
@@ -83,10 +83,10 @@ function compileLine(line, ctx) {
 
   const mPow = line.match(/^(POWER|UNPOWER)\[([a-zA-Z_]+):([a-zA-Z0-9_]+)(?:;([0-9]+))?\][:;]?$/);
   if (mPow) {
-    const state = mPow[1] === 'POWER' ? 'HIGH' : 'LOW';
-    const type = mPow[2];
-    const start = mPow[3];
-    const end = mPow[4];
+    const state = mPow.at(1) === 'POWER' ? 'HIGH' : 'LOW';
+    const type = mPow.at(2);
+    const start = mPow.at(3);
+    const end = mPow.at(4);
     const arrName = type + 'Pins';
     if (end) {
       return 'for (int _idx = ' + start + '; _idx <= ' + end + '; _idx++) { digitalWrite(' + arrName + '[_idx], ' + state + '); }';
@@ -96,14 +96,14 @@ function compileLine(line, ctx) {
 
   const mWait = line.match(/^funwait\(\s*([0-9]+)\s*,\s*(MS|S)\s*\)[:;]?$/i);
   if (mWait) {
-    const val = parseInt(mWait[1], 10);
-    const ms = mWait[2].toUpperCase() === 'S' ? val * 1000 : val;
+    const val = parseInt(mWait.at(1), 10);
+    const ms = mWait.at(2).toUpperCase() === 'S' ? val * 1000 : val;
     return 'delay(' + ms + ');';
   }
 
   const mAssign = line.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([^:;]+)[:;]?$/);
   if (mAssign && !line.startsWith('PIN') && !line.startsWith('COLOR')) {
-    return mAssign[1] + ' = ' + mAssign[2].trim() + ';';
+    return mAssign.at(1) + ' = ' + mAssign.at(2).trim() + ';';
   }
 
   if (line === '_:' || line === '_') {
@@ -116,9 +116,9 @@ function compileLine(line, ctx) {
 
   const mCond = line.match(/^(sof|dsof)\s+<([^>]+)>\s*@=\s*(.+?)[:;]?$/);
   if (mCond) {
-    const kw = mCond[1] === 'sof' ? 'if' : '} else if';
-    const target = mCond[2].trim();
-    const val = mCond[3].trim();
+    const kw = mCond.at(1) === 'sof' ? 'if' : '} else if';
+    const target = mCond.at(2).trim();
+    const val = mCond.at(3).trim();
 
     if (target.startsWith('brd[')) {
       ctx.usesBoard = true;
@@ -127,14 +127,14 @@ function compileLine(line, ctx) {
 
     const mBtn = target.match(/^butn(?:\[([0-9]+)\])?$/);
     if (mBtn) {
-      const idx = mBtn[1] || '1';
+      const idx = mBtn.at(1) || '1';
       if (val === 'k') {
         return kw + ' (digitalRead(butnPins[' + idx + ']) == LOW) {';
       }
       const mHold = val.match(/^p\(\s*([0-9]+)\s*,\s*(MS|S)\s*\)$/i);
       if (mHold) {
         ctx.usesHold = true;
-        const holdMs = mHold[2].toUpperCase() === 'S' ? parseInt(mHold[1], 10) * 1000 : parseInt(mHold[1], 10);
+        const holdMs = mHold.at(2).toUpperCase() === 'S' ? parseInt(mHold.at(1), 10) * 1000 : parseInt(mHold.at(1), 10);
         return kw + ' (checkHold(' + idx + ', ' + holdMs + ')) {';
       }
     }
@@ -151,7 +151,8 @@ function buildPinArray(type, obj) {
   if (maxIdx === 0) {
     return { maxIdx: 0, code: '' };
   }
-  const arr =;
+  const arr = new Array();
+  arr.push(0);
   for (let i = 1; i <= maxIdx; i++) {
     arr.push(obj[i] || 0);
   }
@@ -165,18 +166,18 @@ function parseHardwareBlocks(clean, ctx) {
   const blockRegex = /~([a-zA-Z_]+)\[[^\]]+\]\s*\{([\s\S]*?)\}/g;
   let match;
   while ((match = blockRegex.exec(clean)) !== null) {
-    const devType = match[1];
-    const body = match[2];
+    const devType = match.at(1);
+    const body = match.at(2);
 
     const shortColor = /COLOR\[([0-9]+)\]\s*=\s*color\.rgb\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\)\s*[:;]?/gi;
     let m;
     while ((m = shortColor.exec(body)) !== null) {
       if (devType === 'rgb_led') {
-        const idx = parseInt(m[1], 10);
+        const idx = parseInt(m.at(1), 10);
         ctx.rgbColors[idx] = {
-          r: parseInt(m[2], 10),
-          g: parseInt(m[3], 10),
-          b: parseInt(m[4], 10)
+          r: parseInt(m.at(2), 10),
+          g: parseInt(m.at(3), 10),
+          b: parseInt(m.at(4), 10)
         };
       }
     }
@@ -184,9 +185,9 @@ function parseHardwareBlocks(clean, ctx) {
     const shortRgb = /PIN\[([0-9]+)\s*,\s*(H1|H2|H3|lk)\]\s*=\s*([0-9]+)\s*[:;]?/gi;
     while ((m = shortRgb.exec(body)) !== null) {
       if (devType === 'rgb_led') {
-        const idx = parseInt(m[1], 10);
-        const lIdx = legIndex(m[2]);
-        const pin = parseInt(m[3], 10);
+        const idx = parseInt(m.at(1), 10);
+        const lIdx = legIndex(m.at(2));
+        const pin = parseInt(m.at(3), 10);
         if (!ctx.rgbLegs[idx]) ctx.rgbLegs[idx] = { 1: 0, 2: 0, 3: 0 };
         if (lIdx > 0) ctx.rgbLegs[idx][lIdx] = pin;
       }
@@ -194,8 +195,8 @@ function parseHardwareBlocks(clean, ctx) {
 
     const shortPin = /PIN\[([0-9]+)\]\s*=\s*([0-9]+)\s*[:;]?/g;
     while ((m = shortPin.exec(body)) !== null) {
-      const idx = parseInt(m[1], 10);
-      const pin = parseInt(m[2], 10);
+      const idx = parseInt(m.at(1), 10);
+      const pin = parseInt(m.at(2), 10);
       if (!ctx.pins[devType]) ctx.pins[devType] = {};
       ctx.pins[devType][idx] = pin;
     }
@@ -203,37 +204,37 @@ function parseHardwareBlocks(clean, ctx) {
 
   const fullColorRegex = /COLOR\[rgb_led:([0-9]+)\]\s*=\s*color\.rgb\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\)\s*[:;]?/gi;
   while ((match = fullColorRegex.exec(clean)) !== null) {
-    const idx = parseInt(match[1], 10);
+    const idx = parseInt(match.at(1), 10);
     ctx.rgbColors[idx] = {
-      r: parseInt(match[2], 10),
-      g: parseInt(match[3], 10),
-      b: parseInt(match[4], 10)
+      r: parseInt(match.at(2), 10),
+      g: parseInt(match.at(3), 10),
+      b: parseInt(match.at(4), 10)
     };
   }
 
   const fullRgbRegex = /PIN\[rgb_led:([0-9]+)\s*,\s*(H1|H2|H3|lk)\]\s*=\s*([0-9]+)\s*[:;]?/gi;
   while ((match = fullRgbRegex.exec(clean)) !== null) {
-    const idx = parseInt(match[1], 10);
-    const lIdx = legIndex(match[2]);
-    const pin = parseInt(match[3], 10);
+    const idx = parseInt(match.at(1), 10);
+    const lIdx = legIndex(match.at(2));
+    const pin = parseInt(match.at(3), 10);
     if (!ctx.rgbLegs[idx]) ctx.rgbLegs[idx] = { 1: 0, 2: 0, 3: 0 };
     if (lIdx > 0) ctx.rgbLegs[idx][lIdx] = pin;
   }
 
   const fullPinRegex = /PIN\[([a-zA-Z_]+):([0-9]+)\]\s*=\s*([0-9]+)\s*[:;]?/g;
   while ((match = fullPinRegex.exec(clean)) !== null) {
-    const type = match[1];
+    const type = match.at(1);
     if (type === 'rgb_led') continue;
-    const idx = parseInt(match[2], 10);
-    const pin = parseInt(match[3], 10);
+    const idx = parseInt(match.at(2), 10);
+    const pin = parseInt(match.at(3), 10);
     if (!ctx.pins[type]) ctx.pins[type] = {};
     ctx.pins[type][idx] = pin;
   }
 }
 
 function buildWokwiDiagram(ctx) {
-  const parts = [];
-  const connections = [];
+  const parts = new Array();
+  const connections = new Array();
 
   parts.push({
     type: 'wokwi-arduino-uno',
@@ -301,18 +302,17 @@ function buildWokwiDiagram(ctx) {
         left: 130 + i * 75,
         attrs: { color: 'green', xray: '1' }
       });
-      connections.push([btnId + ':2.r', 'uno:GND.1', 'black', ['h0']]);
-      connections.push([btnId + ':1.r', 'uno:' + pin, 'green', ['v0']]);
-    }
-  });
-
-  const diagram = {
-    version: 1,
-    author: 'Артём Гриб',
-    editor: 'wokwi',
-    parts: parts,
-  connections: connections,
-  dependencies: {}
+connections.push([btnId + ':2.r', 'uno:GND.1', 'black', ['h0']]);
+connections.push([btnId + ':1.r', 'uno:' + pin, 'green', ['v0']]);
+}
+});
+const diagram = {
+version: 1,
+author: 'Артём Гриб',
+editor: 'wokwi',
+parts: parts,
+connections: connections,
+dependencies: {}
 };
 return JSON.stringify(diagram, null, 2);
 }
@@ -328,23 +328,23 @@ pins: { led: {}, butn: {} },
 rgbLegs: {},
 rgbColors: {},
 vars: {},
-macros: []
+macros: new Array()
 };
 parseHardwareBlocks(clean, ctx);
 const varRegex = /*([a-zA-Z_][a-zA-Z0-9_])\s=\s*([0-9]+)(?:;([0-9]+))?/g;
 let match;
 while ((match = varRegex.exec(clean)) !== null) {
-const name = match[1];
-const vMin = parseInt(match[2], 10);
-const vMax = match[3] !== undefined ? parseInt(match[3], 10) : vMin;
+const name = match.at(1);
+const vMin = parseInt(match.at(2), 10);
+const vMax = match.at(3) !== undefined ? parseInt(match.at(3), 10) : vMin;
 ctx.vars[name] = { min: vMin, max: vMax };
 }
 const repRegex = /rep\s*([a-zA-Z_]+)\[\*([a-zA-Z_]+):([0-9]+)\]\s*,\s*'[^']+'\s*,\s*COMMAND\s*\{([\s\S]*?)\}\s*n\s*=\s*([a-zA-Z0-9_]+)\s*/g;
 while ((match = repRegex.exec(clean)) !== null) {
-const iterVar = match[2];
-const maxVal = match[3];
-const body = match[4];
-const macroName = match[5];
+const iterVar = match.at(2);
+const maxVal = match.at(3);
+const body = match.at(4);
+const macroName = match.at(5);
 const bodyLines = body.split('\n').map(function(l) {
 const c = compileLine(l, ctx);
 return c ? '    ' + c : '';
@@ -360,11 +360,11 @@ bodyLines + '\n' +
 const cycleMatch = clean.match(/Cycle\s*{([\s\S]*)}/i);
 let loopBody = '';
 if (cycleMatch) {
-const inner = cycleMatch[1];
+const inner = cycleMatch.at(1);
 const lastBrace = inner.lastIndexOf('}');
 const cycleContent = lastBrace !== -1 ? inner.slice(0, lastBrace) : inner;
 let indent = 1;
-const outLines = [];
+const outLines = new Array();
 for (const rawLine of cycleContent.split('\n')) {
 const trimmed = rawLine.trim();
 if (!trimmed) continue;
@@ -386,10 +386,10 @@ const butnArr = buildPinArray('butn', ctx.pins.butn);
 const rgbKeys = Object.keys(ctx.rgbLegs).map(Number);
 const maxRgb = rgbKeys.length ? Math.max.apply(null, rgbKeys) : 0;
 const varDecls = Object.entries(ctx.vars)
-.map(function(entry) { return 'int ' + entry[0] + ' = ' + entry[1].min + ';'; })
+.map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
 .join('\n');
-const lines = [];
-lines.push('// Сгенерировано компилятором ELETEMON Studio v1.7.2 (.etmn)');
+const lines = new Array();
+lines.push('// Сгенерировано компилятором ELETEMON Studio v1.7.3 (.etmn)');
 lines.push('#include <Arduino.h>');
 lines.push('');
 if (ctx.usesBoard) {
@@ -398,7 +398,8 @@ lines.push('');
 }
 if (ledArr.code) lines.push(ledArr.code);
 if (maxRgb > 0) {
-const rows = ['{0, 0, 0, 0}'];
+const rows = new Array();
+rows.push('{0, 0, 0, 0}');
 for (let i = 1; i <= maxRgb; i++) {
 const r = ctx.rgbLegs[i] || { 1: 0, 2: 0, 3: 0 };
 rows.push('{0, ' + r[1] + ', ' + r[2] + ', ' + r[3] + '}');
@@ -504,7 +505,7 @@ URL.revokeObjectURL(url);
 document.getElementById('status').textContent = 'Файл main.etmn сохранён на устройство!';
 }
 function openEtmnFile(e) {
-const file = e.target.files[0];
+const file = e.target.files.item(0);
 if (!file) return;
 const reader = new FileReader();
 reader.onload = function(ev) {
