@@ -365,7 +365,7 @@ const varDecls = Object.entries(ctx.vars)
 .map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
 .join('\n');
 const lines = new Array();
-lines.push('// Сгенерировано компилятором ELETEMON Studio v1.6 (.etmn)');
+lines.push('// Сгенерировано компилятором ELETEMON Studio v1.6.1 (.etmn)');
 lines.push('#include <Arduino.h>');
 lines.push('');
 if (ctx.usesBoard) {
@@ -378,9 +378,9 @@ const rows = new Array();
 rows.push('{0, 0, 0, 0}');
 for (let i = 1; i <= maxRgb; i++) {
 const r = ctx.rgbLegs[i] || { 1: 0, 2: 0, 3: 0 };
-rows.push('{0, ' + r + ', ' + r + ', ' + r + '}');
+rows.push('{0, ' + r[1] + ', ' + r[2] + ', ' + r[3] + '}');
 }
-lines.push('const int rgb_ledPins[' + (maxRgb + 1) + '] = {' + rows.join(', ') + '};');
+lines.push('const int rgb_ledPins[' + (maxRgb + 1) + '][4] = {' + rows.join(', ') + '};');
 }
 if (butnArr.code) lines.push(butnArr.code);
 if (ledArr.code || maxRgb > 0 || butnArr.code) lines.push('');
