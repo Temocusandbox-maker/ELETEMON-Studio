@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ELETEMON Studio (.etmn) — Компилятор в Arduino C++</title>
+  <title>ELETEMON Studio (.etmn) — Компилятор в Arduino C++ и Wokwi</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%230b1120'/%3E%3Cpath d='M18 22 H82 M42 22 V82' stroke='%232563eb' stroke-width='9' stroke-linecap='round'/%3E%3Cpath d='M18 22 V80 M82 23 V82' stroke='%23ef4444' stroke-width='9' stroke-linecap='round'/%3E%3Cpath d='M42 54 H81 M42 81 H81' stroke='%2322c55e' stroke-width='9' stroke-linecap='round'/%3E%3Cpath d='M19 23 L41 80' stroke='%23f59e0b' stroke-width='9' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -18,13 +18,14 @@
         <path d="M19 23 L41 80" stroke="#f59e0b" stroke-width="9" stroke-linecap="round" />
       </svg>
       <div>
-        <h1>ELETEMON Studio <small>.etmn</small></h1>
-        <span>Язык программирования для схем и микроконтроллеров -> компилятор в Arduino C++</span>
+        <h1>ELETEMON Studio <small>.etmn v1.6</small></h1>
+        <span>Язык для микроконтроллеров -> компилятор в Arduino C++ и Wokwi diagram.json</span>
       </div>
     </div>
     <div class="toolbar">
-      <button id="btn-compile">Скомпилировать в C++</button>
+      <button id="btn-compile">Скомпилировать</button>
       <button class="copy-btn" id="btn-copy">Скопировать C++</button>
+      <button class="json-btn" id="btn-copy-json">Скопировать diagram.json</button>
       <button class="etmn-btn" id="btn-download">Скачать .etmn</button>
       <button class="secondary" id="btn-open">Открыть .etmn</button>
       <button class="secondary" id="btn-reset">Пример</button>
@@ -36,21 +37,25 @@
     <div class="box">
       <div class="box-header">
         <span>Исходный код на ELETEMON (main.etmn)</span>
-        <span>Поддержка: ~, PIN, COLOR;PIN, rep, prk, sof/dsof/gsof</span>
+        <span>PIN[1], PIN[1, H1..H3], sof/dsof/gsof</span>
       </div>
       <textarea id="source" spellcheck="false"></textarea>
     </div>
 
     <div class="box">
       <div class="box-header">
-        <span>Сгенерированный скетч Arduino C++ (.ino)</span>
-        <span>Готово для Arduino IDE и Wokwi</span>
+        <div class="tabs">
+          <button class="tab-btn active" id="tab-cpp">Arduino C++ (.ino)</button>
+          <button class="tab-btn" id="tab-json">Wokwi diagram.json</button>
+        </div>
+        <span id="out-hint">Готово для Arduino IDE и Wokwi</span>
       </div>
       <textarea id="output" readonly spellcheck="false"></textarea>
+      <textarea id="output-json" readonly spellcheck="false" hidden></textarea>
     </div>
   </main>
 
-  <div class="status" id="status">Готово к работе! Формат файлов: .etmn</div>
+  <div class="status" id="status">Готово к работе! Формат файлов: .etmn | Автогенерация diagram.json</div>
 
   <script src="script.js"></script>
 </body>
