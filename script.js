@@ -1,75 +1,34 @@
 const DEFAULT_CODE = [
-  '~brd[1;1, NAME]',
-  '~mbrd[1;1]',
-  '',
-  '~led[1;6] {',
-  '  PIN[led:1] = 13:',
-  '  PIN[led:2] = 12:',
-  '  PIN[led:3] = 11:',
-  '  PIN[led:4] = 10:',
-  '  PIN[led:5] = 9:',
-  '  PIN[led:6] = 8:',
-  '}',
-  '',
-  '~rgb_led[1;2] {',
-  '  COLOR;PIN[rgb_led:1] = color.rgb(0, 255, 120);7:',
-  '  COLOR;PIN[rgb_led:2] = color.rgb(255, 0, 60);6:',
+  '~rgb_led[1;1] {',
+  '  PIN[1, H1] = 12;',
+  '  PIN[1, H2] = 13;',
+  '  PIN[1, H3] = 11;',
   '}',
   '',
   '~butn[1;1] {',
-  '  PIN[butn:1] = 2:',
+  '  PIN[1] = 2;',
   '}',
   '',
-  '*mode = 0;2',
-  '',
-  "rep(led[*i:6], 'i+.+', COMMAND {",
-  '  POWER[led:i]:',
-  '  funwait(150, MS):',
-  '  UNPOWER[led:i]:',
-  '  funwait(70, MS):',
-  '} n = ledmode1)',
-  '',
-  "rep(led[*j:6], 'j+.+', COMMAND {",
-  '  POWER[led:j]:',
-  '  POWER[rgb_led:2]:',
-  '  funwait(60, MS):',
-  '  UNPOWER[led:j]:',
-  '  UNPOWER[rgb_led:2]:',
-  '  funwait(60, MS):',
-  '} n = ledmode2)',
-  '',
   'Cycle {',
-  '  sof <brd[1, #NAME]> @= "Arduino_UNO_r3":',
+  '  sof <butn> @= k:',
+  '    POWER[rgb_led:1, H1];',
+  '    UNPOWER[rgb_led:1, H2];',
+  '    UNPOWER[rgb_led:1, H3];',
+  '    funwait(250, MS);',
   '',
-  '    sof <butn> @= p(3, S):',
-  '      mode = 0:',
-  '      UNPOWER[led:1;6]:',
-  '      UNPOWER[rgb_led:1;2]:',
-  '    _:',
+  '    UNPOWER[rgb_led:1, H1];',
+  '    POWER[rgb_led:1, H3];',
+  '    UNPOWER[rgb_led:1, H2];',
+  '    funwait(250, MS);',
   '',
-  '    sof <butn> @= k:',
-  '      prk[mode]:',
-  '      funwait(200, MS):',
-  '    _:',
-  '',
-  '    sof <mode> @= 0:',
-  '      UNPOWER[led:1;6]:',
-  '      POWER[rgb_led:1]:',
-  '      UNPOWER[rgb_led:2]:',
-  '    dsof <mode> @= 1:',
-  '      POWER[rgb_led:1]:',
-  '      UNPOWER[rgb_led:2]:',
-  '      repeat.ledmode1',
-  '    dsof <mode> @= 2:',
-  '      UNPOWER[rgb_led:1]:',
-  '      repeat.ledmode2',
-  '    _:',
-  '',
+  '    UNPOWER[rgb_led:1, H1];',
+  '    UNPOWER[rgb_led:1, H3];',
+  '    POWER[rgb_led:1, H2];',
+  '    funwait(250, MS);',
   '  gsof:',
-  '    POWER[rgb_led:2]:',
-  '    funwait(500, MS):',
-  '    UNPOWER[rgb_led:2]:',
-  '    funwait(500, MS):',
+  '    UNPOWER[rgb_led:1, H1];',
+  '    UNPOWER[rgb_led:1, H2];',
+  '    UNPOWER[rgb_led:1, H3];',
   '  _:',
   '}'
 ].join('\n');
@@ -78,23 +37,43 @@ function stripComments(code) {
   return code.replace(/\|\|[\s\S]*?\|\|/g, '');
 }
 
+function legIndex(leg) {
+  const clean = leg.trim().toLowerCase();
+  if (clean === 'h1') return 1;
+  if (clean === 'h2') return 2;
+  if (clean === 'h3') return 3;
+  return 0;
+}
+
 function compileLine(line, ctx) {
   line = line.trim();
   if (!line) return '';
 
-  const mRepeat = line.match(/^repeat\.([a-zA-Z0-9_]+):?$/);
+  const mRepeat = line.match(/^repeat\.([a-zA-Z0-9_]+)[:;]?$/);
   if (mRepeat) {
     return mRepeat.at(1) + '();';
   }
 
-  const mPrk = line.match(/^prk\[([a-zA-Z0-9_]+)\]:?$/);
+  const mPrk = line.match(/^prk\[([a-zA-Z0-9_]+)\][:;]?$/);
   if (mPrk) {
     const v = mPrk.at(1);
     const info = ctx.vars[v] || { min: 0, max: 1 };
     return v + ' = (' + v + ' >= ' + info.max + ') ? ' + info.min + ' : (' + v + ' + 1);';
   }
 
-  const mPow = line.match(/^(POWER|UNPOWER)\[([a-zA-Z_]+):([a-zA-Z0-9_]+)(?:;([0-9]+))?\]:?$/);
+  const mRgbLeg = line.match(/^(POWER|UNPOWER)\[rgb_led:([0-9]+)\s*,\s*(H1|H2|H3|lk)\][:;]?$/i);
+  if (mRgbLeg) {
+    const state = mRgbLeg.at(1).toUpperCase() === 'POWER' ? 'HIGH' : 'LOW';
+    const idx = mRgbLeg.at(2);
+    const leg = mRgbLeg.at(3).toLowerCase();
+    if (leg === 'lk') {
+      return '// lk (COM) подключён к GND';
+    }
+    const lIdx = legIndex(leg);
+    return 'digitalWrite(rgb_ledPins[' + idx + '][' + lIdx + '], ' + state + ');';
+  }
+
+  const mPow = line.match(/^(POWER|UNPOWER)\[([a-zA-Z_]+):([a-zA-Z0-9_]+)(?:;([0-9]+))?\][:;]?$/);
   if (mPow) {
     const state = mPow.at(1) === 'POWER' ? 'HIGH' : 'LOW';
     const type = mPow.at(2);
@@ -107,14 +86,14 @@ function compileLine(line, ctx) {
     return 'digitalWrite(' + arrName + '[' + start + '], ' + state + ');';
   }
 
-  const mWait = line.match(/^funwait\(\s*([0-9]+)\s*,\s*(MS|S)\s*\):?$/i);
+  const mWait = line.match(/^funwait\(\s*([0-9]+)\s*,\s*(MS|S)\s*\)[:;]?$/i);
   if (mWait) {
     const val = parseInt(mWait.at(1), 10);
     const ms = mWait.at(2).toUpperCase() === 'S' ? val * 1000 : val;
     return 'delay(' + ms + ');';
   }
 
-  const mAssign = line.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([^:]+):?$/);
+  const mAssign = line.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([^:;]+)[:;]?$/);
   if (mAssign && !line.startsWith('PIN') && !line.startsWith('COLOR')) {
     return mAssign.at(1) + ' = ' + mAssign.at(2).trim() + ';';
   }
@@ -127,7 +106,7 @@ function compileLine(line, ctx) {
     return '} else {';
   }
 
-  const mCond = line.match(/^(sof|dsof)\s+<([^>]+)>\s*@=\s*(.+?):?$/);
+  const mCond = line.match(/^(sof|dsof)\s+<([^>]+)>\s*@=\s*(.+?)[:;]?$/);
   if (mCond) {
     const kw = mCond.at(1) === 'sof' ? 'if' : '} else if';
     const target = mCond.at(2).trim();
@@ -175,6 +154,54 @@ function buildPinArray(type, obj) {
   };
 }
 
+function parseHardwareBlocks(clean, ctx) {
+  const blockRegex = /~([a-zA-Z_]+)\[[^\]]+\]\s*\{([\s\S]*?)\}/g;
+  let match;
+  while ((match = blockRegex.exec(clean)) !== null) {
+    const devType = match.at(1);
+    const body = match.at(2);
+
+    const shortRgb = /PIN\[([0-9]+)\s*,\s*(H1|H2|H3|lk)\]\s*=\s*([0-9]+)\s*[:;]?/gi;
+    let m;
+    while ((m = shortRgb.exec(body)) !== null) {
+      if (devType === 'rgb_led') {
+        const idx = parseInt(m.at(1), 10);
+        const lIdx = legIndex(m.at(2));
+        const pin = parseInt(m.at(3), 10);
+        if (!ctx.rgbLegs[idx]) ctx.rgbLegs[idx] = { 1: 0, 2: 0, 3: 0 };
+        if (lIdx > 0) ctx.rgbLegs[idx][lIdx] = pin;
+      }
+    }
+
+    const shortPin = /PIN\[([0-9]+)\]\s*=\s*([0-9]+)\s*[:;]?/g;
+    while ((m = shortPin.exec(body)) !== null) {
+      const idx = parseInt(m.at(1), 10);
+      const pin = parseInt(m.at(2), 10);
+      if (!ctx.pins[devType]) ctx.pins[devType] = {};
+      ctx.pins[devType][idx] = pin;
+    }
+  }
+
+  const fullRgbRegex = /PIN\[rgb_led:([0-9]+)\s*,\s*(H1|H2|H3|lk)\]\s*=\s*([0-9]+)\s*[:;]?/gi;
+  while ((match = fullRgbRegex.exec(clean)) !== null) {
+    const idx = parseInt(match.at(1), 10);
+    const lIdx = legIndex(match.at(2));
+    const pin = parseInt(match.at(3), 10);
+    if (!ctx.rgbLegs[idx]) ctx.rgbLegs[idx] = { 1: 0, 2: 0, 3: 0 };
+    if (lIdx > 0) ctx.rgbLegs[idx][lIdx] = pin;
+  }
+
+  const fullPinRegex = /PIN\[([a-zA-Z_]+):([0-9]+)\]\s*=\s*([0-9]+)\s*[:;]?/g;
+  while ((match = fullPinRegex.exec(clean)) !== null) {
+    const type = match.at(1);
+    if (type === 'rgb_led') continue;
+    const idx = parseInt(match.at(2), 10);
+    const pin = parseInt(match.at(3), 10);
+    if (!ctx.pins[type]) ctx.pins[type] = {};
+    ctx.pins[type][idx] = pin;
+  }
+}
+
 function compileEletemon() {
   try {
     const raw = document.getElementById('source').value;
@@ -184,30 +211,16 @@ function compileEletemon() {
       boardName: 'Arduino_UNO_r3',
       usesBoard: false,
       usesHold: false,
-      pins: { led: {}, rgb_led: {}, butn: {} },
-      rgbColors: {},
+      pins: { led: {}, butn: {} },
+      rgbLegs: {},
       vars: {},
       macros: new Array()
     };
 
-    const pinRegex = /PIN\[([a-zA-Z_]+):([0-9]+)\]\s*=\s*([0-9]+)\s*:?/g;
-    let match;
-    while ((match = pinRegex.exec(clean)) !== null) {
-      const type = match.at(1);
-      const idx = parseInt(match.at(2), 10);
-      const pin = parseInt(match.at(3), 10);
-      if (!ctx.pins[type]) ctx.pins[type] = {};
-      ctx.pins[type][idx] = pin;
-    }
-
-    const rgbRegex = /COLOR;PIN\[rgb_led:([0-9]+)\]\s*=\s*color\.rgb\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\)\s*;\s*([0-9]+)\s*:?/g;
-    while ((match = rgbRegex.exec(clean)) !== null) {
-      const idx = parseInt(match.at(1), 10);
-      ctx.pins.rgb_led[idx] = parseInt(match.at(5), 10);
-      ctx.rgbColors[idx] = match.at(2) + ', ' + match.at(3) + ', ' + match.at(4);
-    }
+    parseHardwareBlocks(clean, ctx);
 
     const varRegex = /\*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([0-9]+)(?:;([0-9]+))?/g;
+    let match;
     while ((match = varRegex.exec(clean)) !== null) {
       const name = match.at(1);
       const vMin = parseInt(match.at(2), 10);
@@ -261,15 +274,16 @@ function compileEletemon() {
     }
 
     const ledArr = buildPinArray('led', ctx.pins.led);
-    const rgbArr = buildPinArray('rgb_led', ctx.pins.rgb_led);
     const butnArr = buildPinArray('butn', ctx.pins.butn);
+    const rgbKeys = Object.keys(ctx.rgbLegs).map(Number);
+    const maxRgb = rgbKeys.length ? Math.max.apply(null, rgbKeys) : 0;
 
     const varDecls = Object.entries(ctx.vars)
       .map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
       .join('\n');
 
     const lines = new Array();
-    lines.push('// Сгенерировано компилятором ELETEMON Studio v1.3 (.etmn)');
+    lines.push('// Сгенерировано компилятором ELETEMON Studio v1.5 (.etmn)');
     lines.push('#include <Arduino.h>');
     lines.push('');
 
@@ -279,41 +293,51 @@ function compileEletemon() {
     }
 
     if (ledArr.code) lines.push(ledArr.code);
-    if (rgbArr.code) lines.push(rgbArr.code);
+    if (maxRgb > 0) {
+      const rows = new Array();
+      rows.push('{0, 0, 0, 0}');
+      for (let i = 1; i <= maxRgb; i++) {
+        const r = ctx.rgbLegs[i] || { 1: 0, 2: 0, 3: 0 };
+        rows.push('{0, ' + r + ', ' + r + ', ' + r + '}');
+      }
+      lines.push('const int rgb_ledPins[' + (maxRgb + 1) + '] = {' + rows.join(', ') + '};');
+    }
     if (butnArr.code) lines.push(butnArr.code);
-    if (ledArr.code || rgbArr.code || butnArr.code) lines.push('');
-
-    if (varDecls) {
-      lines.push(varDecls);
-      lines.push('');
-    }
-
-    if (ctx.usesHold && butnArr.maxIdx > 0) {
-      lines.push('unsigned long butnHoldStart[' + (butnArr.maxIdx + 1) + '] = {0};');
-      lines.push('');
-      lines.push('bool checkHold(int idx, unsigned long ms) {');
-      lines.push('  if (digitalRead(butnPins[idx]) == LOW) {');
-      lines.push('    if (butnHoldStart[idx] == 0) butnHoldStart[idx] = millis();');
-      lines.push('    if (millis() - butnHoldStart[idx] >= ms) {');
-      lines.push('      butnHoldStart[idx] = 0;');
-      lines.push('      return true;');
-      lines.push('    }');
-      lines.push('  } else {');
-      lines.push('    butnHoldStart[idx] = 0;');
-      lines.push('  }');
-      lines.push('  return false;');
-      lines.push('}');
-      lines.push('');
-    }
-
-    if (ctx.macros.length > 0) {
-      lines.push(ctx.macros.join('\n\n'));
-      lines.push('');
-    }
-
-    lines.push('void setup() {');
-    if (ledArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + ledArr.maxIdx + '; i++) pinMode(ledPins[i], OUTPUT);');
-if (rgbArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + rgbArr.maxIdx + '; i++) pinMode(rgb_ledPins[i], OUTPUT);');
+if (ledArr.code || maxRgb > 0 || butnArr.code) lines.push('');
+if (varDecls) {
+lines.push(varDecls);
+lines.push('');
+}
+if (ctx.usesHold && butnArr.maxIdx > 0) {
+lines.push('unsigned long butnHoldStart[' + (butnArr.maxIdx + 1) + '] = {0};');
+lines.push('');
+lines.push('bool checkHold(int idx, unsigned long ms) {');
+lines.push('  if (digitalRead(butnPins[idx]) == LOW) {');
+lines.push('    if (butnHoldStart[idx] == 0) butnHoldStart[idx] = millis();');
+lines.push('    if (millis() - butnHoldStart[idx] >= ms) {');
+lines.push('      butnHoldStart[idx] = 0;');
+lines.push('      return true;');
+lines.push('    }');
+lines.push('  } else {');
+lines.push('    butnHoldStart[idx] = 0;');
+lines.push('  }');
+lines.push('  return false;');
+lines.push('}');
+lines.push('');
+}
+if (ctx.macros.length > 0) {
+lines.push(ctx.macros.join('\n\n'));
+lines.push('');
+}
+lines.push('void setup() {');
+if (ledArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + ledArr.maxIdx + '; i++) pinMode(ledPins[i], OUTPUT);');
+if (maxRgb > 0) {
+lines.push('  for (int i = 1; i <= ' + maxRgb + '; i++) {');
+lines.push('    for (int leg = 1; leg <= 3; leg++) {');
+lines.push('      if (rgb_ledPins[i][leg] > 0) pinMode(rgb_ledPins[i][leg], OUTPUT);');
+lines.push('    }');
+lines.push('  }');
+}
 if (butnArr.maxIdx > 0) lines.push('  for (int i = 1; i <= ' + butnArr.maxIdx + '; i++) pinMode(butnPins[i], INPUT_PULLUP);');
 lines.push('}');
 lines.push('');
