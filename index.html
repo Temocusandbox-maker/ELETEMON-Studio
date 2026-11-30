@@ -83,18 +83,19 @@
       '}'
     ].join('\n');
 
-    var RX_COMMENTS = new RegExp('\\|\\|[\\s\\S]*?\\|\\|', 'g');
+    var RX_COMMENTS = new RegExp('[|][|][\\s\\S]*?[|][|]', 'g');
     var RX_REPEAT = new RegExp('^repeat\\.([a-zA-Z0-9_]+)[:;]?$');
-    var RX_PRK = new RegExp('^prk\\x5B([a-zA-Z0-9_]+)\\x5D[:;]?$');
-    var RX_RGB_LEG = new RegExp('^(POWER|UNPOWER)\\x5Brgb_led:([0-9]+)\\s*,\\s*(H1|H2|H3|lk)\\x5D[:;]?$', 'i');
-    var RX_RGB_ALL = new RegExp('^(POWER|UNPOWER)\\x5Brgb_led:([0-9]+)(?:;([0-9]+))?\\x5D[:;]?$', 'i');
-    var RX_POW = new RegExp('^(POWER|UNPOWER)\\x5B([a-zA-Z_]+):([a-zA-Z0-9_]+)(?:;([0-9]+))?\\x5D[:;]?$');
-    var RX_WAIT = new RegExp('^funwait\\(\\s*([0-9]+)\\s*,\\s*(MS|S)\\s*\\)[:;]?$', 'i');
-    var RX_ASSIGN = new RegExp('^([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*([^:;]+)[:;]?$');
-    var RX_COND = new RegExp('^(sof|dsof)\\s+<([^>]+)>\\s*@=\\s*(.+?)[:;]?$');
-    var RX_BTN = new RegExp('^butn(?:\\x5B([0-9]+)\\x5D)?$');
-    var RX_HOLD = new RegExp('^p\\(\\s*([0-9]+)\\s*,\\s*(MS|S)\\s*\\)$', 'i');
-    var RX_CYCLE = new RegExp('Cycle\\s*\\{([\\s\\S]*)\\}', 'i');
+    var RX_PRK = new RegExp('^prk' + LB + '([a-zA-Z0-9_]+)' + RB + '[:;]?$');
+    var RX_RGB_LEG = new RegExp('^(POWER|UNPOWER)' + LB + 'rgb_led:([0-9]+)[ ]*,[ ]*(H1|H2|H3|lk)' + RB + '[:;]?$', 'i');
+    var RX_RGB_ALL = new RegExp('^(POWER|UNPOWER)' + LB + 'rgb_led:([0-9]+)(?:;([0-9]+))?' + RB + '[:;]?$', 'i');
+    var RX_POW = new RegExp('^(POWER|UNPOWER)' + LB + '([a-zA-Z_]+):([a-zA-Z0-9_]+)(?:;([0-9]+))?' + RB + '[:;]?$');
+    var RX_WAIT = new RegExp('^funwait[(][ ]*([0-9]+)[ ]*,[ ]*(MS|S)[ ]*[)][:;]?$', 'i');
+    var RX_ASSIGN = new RegExp('^([a-zA-Z_][a-zA-Z0-9_]*)[ ]*=[ ]*([^:;]+)[:;]?$');
+    var RX_COND = new RegExp('^(sof|dsof)[ ]+<([^>]+)>[ ]*@=[ ]*(.+?)[:;]?$');
+    var RX_BTN = new RegExp('^butn(?:' + LB + '([0-9]+)' + RB + ')?$');
+    var RX_HOLD = new RegExp('^p[(][ ]*([0-9]+)[ ]*,[ ]*(MS|S)[ ]*[)]$', 'i');
+    var RX_CYCLE = new RegExp('Cycle[ ]*[{]([\\s\\S]*)[}]', 'i');
+
 
     function spaces(n) {
       var s = '';
@@ -256,11 +257,11 @@
       };
     }
 
-    function parseHardwareBlocks(clean, ctx) {
-      var blockRegex = new RegExp('~([a-zA-Z_]+)\\x5B[^\\x5D]+\\x5D\\s*\\{([\\s\\S]*?)\\}', 'g');
-      var shortColorRx = new RegExp('COLOR\\x5B([0-9]+)\\x5D\\s*=\\s*color\\.rgb\\(\\s*([0-9]+)\\s*,\\s*([0-9]+)\\s*,\\s*([0-9]+)\\s*\\)\\s*[:;]?', 'gi');
-      var shortRgbRx = new RegExp('PIN\\x5B([0-9]+)\\s*,\\s*(H1|H2|H3|lk)\\x5D\\s*=\\s*([0-9]+)\\s*[:;]?', 'gi');
-      var shortPinRx = new RegExp('PIN\\x5B([0-9]+)\\x5D\\s*=\\s*([0-9]+)\\s*[:;]?', 'g');
+      function parseHardwareBlocks(clean, ctx) {
+      var blockRegex = new RegExp('~([a-zA-Z_]+)' + LB + '[^' + RB + ']+' + RB + '[ ]*[{]([\\s\\S]*?)[}]', 'g');
+      var shortColorRx = new RegExp('COLOR' + LB + '([0-9]+)' + RB + '[ ]*=[ ]*color[.]rgb[(][ ]*([0-9]+)[ ]*,[ ]*([0-9]+)[ ]*,[ ]*([0-9]+)[ ]*[)][ ]*[:;]?', 'gi');
+      var shortRgbRx = new RegExp('PIN' + LB + '([0-9]+)[ ]*,[ ]*(H1|H2|H3|lk)' + RB + '[ ]*=[ ]*([0-9]+)[ ]*[:;]?', 'gi');
+      var shortPinRx = new RegExp('PIN' + LB + '([0-9]+)' + RB + '[ ]*=[ ]*([0-9]+)[ ]*[:;]?', 'g');
 
       var match;
       while ((match = blockRegex.exec(clean)) !== null) {
@@ -300,7 +301,7 @@
         }
       }
 
-      var fullColorRegex = new RegExp('COLOR\\x5Brgb_led:([0-9]+)\\x5D\\s*=\\s*color\\.rgb\\(\\s*([0-9]+)\\s*,\\s*([0-9]+)\\s*,\\s*([0-9]+)\\s*\\)\\s*[:;]?', 'gi');
+      var fullColorRegex = new RegExp('COLOR' + LB + 'rgb_led:([0-9]+)' + RB + '[ ]*=[ ]*color[.]rgb[(][ ]*([0-9]+)[ ]*,[ ]*([0-9]+)[ ]*,[ ]*([0-9]+)[ ]*[)][ ]*[:;]?', 'gi');
       while ((match = fullColorRegex.exec(clean)) !== null) {
         var fcIdx = parseInt(match.slice(1, 2).join(''), 10);
         ctx.rgbColors[fcIdx] = {
@@ -310,24 +311,26 @@
         };
       }
 
-var fullRgbRegex = new RegExp('PIN\x5Brgb_led:([0-9]+)\s*,\s*(H1|H2|H3|lk)\x5D\s*=\s*([0-9]+)\s*[:;]?', 'gi');
-while ((match = fullRgbRegex.exec(clean)) !== null) {
-var frIdx = parseInt(match.slice(1, 2).join(''), 10);
-var fKey = legKey(match.slice(2, 3).join(''));
-var fPin = parseInt(match.slice(3, 4).join(''), 10);
-if (!ctx.rgbLegs[frIdx]) ctx.rgbLegs[frIdx] = { p1: 0, p2: 0, p3: 0 };
-if (fKey) ctx.rgbLegs[frIdx][fKey] = fPin;
-}
-var fullPinRegex = new RegExp('PIN\x5B([a-zA-Z_]+):([0-9]+)\x5D\s*=\s*([0-9]+)\s*[:;]?', 'g');
-while ((match = fullPinRegex.exec(clean)) !== null) {
-var fType = match.slice(1, 2).join('');
-if (fType === 'rgb_led') continue;
-var fpIdx = parseInt(match.slice(2, 3).join(''), 10);
-var fpPin = parseInt(match.slice(3, 4).join(''), 10);
-if (!ctx.pins[fType]) ctx.pins[fType] = {};
-ctx.pins[fType][fpIdx] = fpPin;
-}
-}
+      var fullRgbRegex = new RegExp('PIN' + LB + 'rgb_led:([0-9]+)[ ]*,[ ]*(H1|H2|H3|lk)' + RB + '[ ]*=[ ]*([0-9]+)[ ]*[:;]?', 'gi');
+      while ((match = fullRgbRegex.exec(clean)) !== null) {
+        var frIdx = parseInt(match.slice(1, 2).join(''), 10);
+        var fKey = legKey(match.slice(2, 3).join(''));
+        var fPin = parseInt(match.slice(3, 4).join(''), 10);
+        if (!ctx.rgbLegs[frIdx]) ctx.rgbLegs[frIdx] = { p1: 0, p2: 0, p3: 0 };
+        if (fKey) ctx.rgbLegs[frIdx][fKey] = fPin;
+      }
+
+      var fullPinRegex = new RegExp('PIN' + LB + '([a-zA-Z_]+):([0-9]+)' + RB + '[ ]*=[ ]*([0-9]+)[ ]*[:;]?', 'g');
+      while ((match = fullPinRegex.exec(clean)) !== null) {
+        var fType = match.slice(1, 2).join('');
+        if (fType === 'rgb_led') continue;
+        var fpIdx = parseInt(match.slice(2, 3).join(''), 10);
+        var fpPin = parseInt(match.slice(3, 4).join(''), 10);
+        if (!ctx.pins[fType]) ctx.pins[fType] = {};
+        ctx.pins[fType][fpIdx] = fpPin;
+      }
+    }
+
 function buildWokwiDiagram(ctx) {
 var parts = new Array();
 var connections = new Array();
