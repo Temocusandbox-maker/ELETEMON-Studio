@@ -5,6 +5,7 @@
   --accent: #38bdf8;
   --accent-hover: #0284c7;
   --green: #22c55e;
+  --purple: #a855f7;
   --amber: #f59e0b;
   --text: #f1f5f9;
   --muted: #94a3b8;
@@ -106,6 +107,11 @@ button.copy-btn {
   color: #052e16;
 }
 
+button.json-btn {
+  background: var(--purple);
+  color: #ffffff;
+}
+
 button.etmn-btn {
   background: var(--amber);
   color: #271500;
@@ -135,7 +141,7 @@ main {
 }
 
 .box-header {
-  padding: 10px 14px;
+  padding: 8px 14px;
   background: rgba(15, 23, 42, 0.6);
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -144,6 +150,28 @@ main {
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);
+  gap: 8px;
+}
+
+.tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.tab-btn {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tab-btn.active {
+  background: rgba(56, 189, 248, 0.15);
+  color: var(--accent);
+  border-color: rgba(56, 189, 248, 0.4);
 }
 
 textarea {
@@ -163,6 +191,10 @@ textarea {
 
 #output {
   color: #86efac;
+}
+
+#output-json {
+  color: #d8b4fe;
 }
 
 .status {
