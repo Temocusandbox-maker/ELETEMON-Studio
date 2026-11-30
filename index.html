@@ -18,7 +18,7 @@
         <path d="M19 23 L41 80" stroke="#f59e0b" stroke-width="9" stroke-linecap="round" />
       </svg>
       <div>
-        <h1>ELETEMON Studio <small>.etmn v2.0</small></h1>
+        <h1>ELETEMON Studio <small>.etmn v2.1</small></h1>
         <span>Язык для микроконтроллеров -> компилятор в Arduino C++ и Wokwi diagram.json</span>
       </div>
     </div>
@@ -83,8 +83,21 @@
       '}'
     ].join('\n');
 
+    const RX_COMMENTS = new RegExp('\\|\\|[\\s\\S]*?\\|\\|', 'g');
+    const RX_REPEAT = new RegExp('^repeat\\.([a-zA-Z0-9_]+)[:;]?$');
+    const RX_PRK = new RegExp('^prk\\x5B([a-zA-Z0-9_]+)\\x5D[:;]?$');
+    const RX_RGB_LEG = new RegExp('^(POWER|UNPOWER)\\x5Brgb_led:([0-9]+)\\s*,\\s*(H1|H2|H3|lk)\\x5D[:;]?$', 'i');
+    const RX_RGB_ALL = new RegExp('^(POWER|UNPOWER)\\x5Brgb_led:([0-9]+)(?:;([0-9]+))?\\x5D[:;]?$', 'i');
+    const RX_POW = new RegExp('^(POWER|UNPOWER)\\x5B([a-zA-Z_]+):([a-zA-Z0-9_]+)(?:;([0-9]+))?\\x5D[:;]?$');
+    const RX_WAIT = new RegExp('^funwait\\(\\s*([0-9]+)\\s*,\\s*(MS|S)\\s*\\)[:;]?$', 'i');
+    const RX_ASSIGN = new RegExp('^([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*([^:;]+)[:;]?$');
+    const RX_COND = new RegExp('^(sof|dsof)\\s+<([^>]+)>\\s*@=\\s*(.+?)[:;]?$');
+    const RX_BTN = new RegExp('^butn(?:\\x5B([0-9]+)\\x5D)?$');
+    const RX_HOLD = new RegExp('^p\\(\\s*([0-9]+)\\s*,\\s*(MS|S)\\s*\\)$', 'i');
+    const RX_CYCLE = new RegExp('Cycle\\s*\\{([\\s\\S]*)\\}', 'i');
+
     function stripComments(code) {
-      return code.replace(/\|\|[\s\S]*?\|\|/g, '');
+      return code.replace(RX_COMMENTS, '');
     }
 
     function legKey(leg) {
@@ -102,17 +115,6 @@
       if (clean === 'h3') return 3;
       return 0;
     }
-
-    const RX_REPEAT = new RegExp('^repeat\\.([a-zA-Z0-9_]+)[:;]?$');
-    const RX_PRK = new RegExp('^prk\\x5B([a-zA-Z0-9_]+)\\x5D[:;]?$');
-    const RX_RGB_LEG = new RegExp('^(POWER|UNPOWER)\\x5Brgb_led:([0-9]+)\\s*,\\s*(H1|H2|H3|lk)\\x5D[:;]?$', 'i');
-    const RX_RGB_ALL = new RegExp('^(POWER|UNPOWER)\\x5Brgb_led:([0-9]+)(?:;([0-9]+))?\\x5D[:;]?$', 'i');
-    const RX_POW = new RegExp('^(POWER|UNPOWER)\\x5B([a-zA-Z_]+):([a-zA-Z0-9_]+)(?:;([0-9]+))?\\x5D[:;]?$');
-    const RX_WAIT = new RegExp('^funwait\\(\\s*([0-9]+)\\s*,\\s*(MS|S)\\s*\\)[:;]?$', 'i');
-    const RX_ASSIGN = new RegExp('^([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*([^:;]+)[:;]?$');
-    const RX_COND = new RegExp('^(sof|dsof)\\s+<([^>]+)>\\s*@=\\s*(.+?)[:;]?$');
-    const RX_BTN = new RegExp('^butn(?:\\x5B([0-9]+)\\x5D)?$');
-    const RX_HOLD = new RegExp('^p\\(\\s*([0-9]+)\\s*,\\s*(MS|S)\\s*\\)$', 'i');
 
     function compileLine(line, ctx) {
       line = line.trim();
@@ -240,10 +242,9 @@
       }
       return {
         maxIdx: maxIdx,
-        code: 'const int ' + type + 'Pins' + LB + (maxIdx + 1) + RB + ' = {' + arr.join(', ') + '};'
-      };
-    }
-
+code: 'const int ' + type + 'Pins' + LB + (maxIdx + 1) + RB + ' = {' + arr.join(', ') + '};'
+};
+}
 function parseHardwareBlocks(clean, ctx) {
 const blockRegex = new RegExp('~([a-zA-Z_]+)\x5B[^\x5D]+\x5D\s*\{([\s\S]?)\}', 'g');
 const shortColorRx = new RegExp('COLOR\x5B([0-9]+)\x5D\s=\scolor\.rgb\(\s([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\)\s*[:;]?', 'gi');
@@ -431,7 +432,7 @@ bodyLines + '\n' +
 '}'
 );
 }
-const cycleMatch = clean.match(/Cycle\s*{([\s\S]*)}/i);
+const cycleMatch = clean.match(RX_CYCLE);
 let loopBody = '';
 if (cycleMatch) {
 const inner = cycleMatch.at(1);
@@ -463,7 +464,7 @@ const varDecls = Object.entries(ctx.vars)
 .map(function(entry) { return 'int ' + entry.at(0) + ' = ' + entry.at(1).min + ';'; })
 .join('\n');
 const lines = new Array();
-lines.push('// Сгенерировано компилятором ELETEMON Studio v2.0 (.etmn)');
+lines.push('// Сгенерировано компилятором ELETEMON Studio v2.1 (.etmn)');
 lines.push('#include <Arduino.h>');
 lines.push('');
 if (ctx.usesBoard) {
@@ -524,7 +525,7 @@ lines.push(loopBody);
 lines.push('}');
 document.getElementById('output').value = lines.join('\n');
 document.getElementById('output-json').value = buildWokwiDiagram(ctx);
-document.getElementById('status').textContent = 'Скомпилированы Arduino C++ и Wokwi diagram.json (v2.0)!';
+document.getElementById('status').textContent = 'Скомпилированы Arduino C++ и Wokwi diagram.json (v2.1)!';
 } catch (err) {
 document.getElementById('status').textContent = 'Ошибка компиляции: ' + err.message;
 }
