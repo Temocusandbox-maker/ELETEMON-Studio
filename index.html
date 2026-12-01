@@ -18,7 +18,7 @@
         <path d="M19 23 L41 80" stroke="#f59e0b" stroke-width="9" stroke-linecap="round" />
       </svg>
       <div>
-        <h1>ELETEMON Studio <small>.etmn v2.1</small></h1>
+        <h1>ELETEMON Studio <small>.etmn v3.0</small></h1>
         <span>Язык для микроконтроллеров -> компилятор в Arduino C++ и Wokwi diagram.json</span>
       </div>
     </div>
@@ -57,7 +57,7 @@
 
   <div class="status" id="status">Готово к работе! Формат файлов: .etmn | Автогенерация diagram.json</div>
 
-    <script>
+  <script>
     var LB = String.fromCharCode(91);
     var RB = String.fromCharCode(93);
 
@@ -83,266 +83,175 @@
       '}'
     ].join('\n');
 
-    var RX_COMMENTS = new RegExp('[|][|][\\s\\S]*?[|][|]', 'g');
-    var RX_REPEAT = new RegExp('^repeat\\.([a-zA-Z0-9_]+)[:;]?$');
-    var RX_PRK = new RegExp('^prk' + LB + '([a-zA-Z0-9_]+)' + RB + '[:;]?$');
-    var RX_RGB_LEG = new RegExp('^(POWER|UNPOWER)' + LB + 'rgb_led:([0-9]+)[ ]*,[ ]*(H1|H2|H3|lk)' + RB + '[:;]?$', 'i');
-    var RX_RGB_ALL = new RegExp('^(POWER|UNPOWER)' + LB + 'rgb_led:([0-9]+)(?:;([0-9]+))?' + RB + '[:;]?$', 'i');
-    var RX_POW = new RegExp('^(POWER|UNPOWER)' + LB + '([a-zA-Z_]+):([a-zA-Z0-9_]+)(?:;([0-9]+))?' + RB + '[:;]?$');
-    var RX_WAIT = new RegExp('^funwait[(][ ]*([0-9]+)[ ]*,[ ]*(MS|S)[ ]*[)][:;]?$', 'i');
-    var RX_ASSIGN = new RegExp('^([a-zA-Z_][a-zA-Z0-9_]*)[ ]*=[ ]*([^:;]+)[:;]?$');
-    var RX_COND = new RegExp('^(sof|dsof)[ ]+<([^>]+)>[ ]*@=[ ]*(.+?)[:;]?$');
-    var RX_BTN = new RegExp('^butn(?:' + LB + '([0-9]+)' + RB + ')?$');
-    var RX_HOLD = new RegExp('^p[(][ ]*([0-9]+)[ ]*,[ ]*(MS|S)[ ]*[)]$', 'i');
-    var RX_CYCLE = new RegExp('Cycle[ ]*[{]([\\s\\S]*)[}]', 'i');
-
-
     function spaces(n) {
       var s = '';
       for (var i = 0; i < n; i++) s += '  ';
       return s;
     }
 
-    function stripComments(code) {
-      return code.replace(RX_COMMENTS, '');
+    function between(str, startCh, endCh) {
+      var a = str.indexOf(startCh);
+      if (a === -1) return '';
+      var b = str.indexOf(endCh, a + startCh.length);
+      if (b === -1) return '';
+      return str.slice(a + startCh.length, b).trim();
+    }
+
+    function stripEndPunct(s) {
+      s = s.trim();
+      while (s.length > 0 && (s.slice(-1) === ';' || s.slice(-1) === ':')) {
+        s = s.slice(0, -1).trim();
+      }
+      return s;
     }
 
     function legKey(leg) {
-      var clean = leg.trim().toLowerCase();
-      if (clean === 'h1') return 'p1';
-      if (clean === 'h2') return 'p2';
-      if (clean === 'h3') return 'p3';
+      var c = leg.trim().toLowerCase();
+      if (c === 'h1') return 'p1';
+      if (c === 'h2') return 'p2';
+      if (c === 'h3') return 'p3';
       return '';
     }
 
     function legNum(leg) {
-      var clean = leg.trim().toLowerCase();
-      if (clean === 'h1') return 1;
-      if (clean === 'h2') return 2;
-      if (clean === 'h3') return 3;
+      var c = leg.trim().toLowerCase();
+      if (c === 'h1') return 1;
+      if (c === 'h2') return 2;
+      if (c === 'h3') return 3;
       return 0;
     }
 
-    function compileLine(line, ctx) {
-      line = line.trim();
+    function compileLine(rawLine, ctx) {
+      var line = rawLine.trim();
       if (!line) return '';
 
-      var mRepeat = line.match(RX_REPEAT);
-      if (mRepeat) {
-        return mRepeat.slice(1, 2).join('') + '();';
+      if (line === '_:' || line === '_') return '}';
+      if (line === 'gsof:' || line === 'gsof') return '} else {';
+
+      if (line.indexOf('repeat.') === 0) {
+        return stripEndPunct(line.slice(7)) + '();';
       }
 
-      var mPrk = line.match(RX_PRK);
-      if (mPrk) {
-        var v = mPrk.slice(1, 2).join('');
+      if (line.indexOf('prk' + LB) === 0) {
+        var v = between(line, LB, RB);
         var info = ctx.vars[v] || { min: 0, max: 1 };
         return v + ' = (' + v + ' >= ' + info.max + ') ? ' + info.min + ' : (' + v + ' + 1);';
       }
 
-      var mRgbLeg = line.match(RX_RGB_LEG);
-      if (mRgbLeg) {
-        var state = mRgbLeg.slice(1, 2).join('').toUpperCase() === 'POWER' ? 'HIGH' : 'LOW';
-        var idx = mRgbLeg.slice(2, 3).join('');
-        var leg = mRgbLeg.slice(3, 4).join('').toLowerCase();
-        if (leg === 'lk') {
-          return '// lk (COM) подключён к GND';
-        }
-        var lIdx = legNum(leg);
-        return 'digitalWrite(rgb_ledPins' + LB + idx + RB + LB + lIdx + RB + ', ' + state + ');';
-      }
-
-      var mRgbAll = line.match(RX_RGB_ALL);
-      if (mRgbAll) {
-        var isPower = mRgbAll.slice(1, 2).join('').toUpperCase() === 'POWER';
-        var start = parseInt(mRgbAll.slice(2, 3).join(''), 10);
-        var endStr = mRgbAll.slice(3, 4).join('');
-        var end = endStr ? parseInt(endStr, 10) : start;
-        var cmds = new Array();
-        for (var idx = start; idx <= end; idx++) {
-          var col = ctx.rgbColors[idx] || { r: 255, g: 255, b: 255 };
-          if (isPower) {
-            cmds.push('analogWrite(rgb_ledPins' + LB + idx + RB + LB + '1' + RB + ', ' + col.r + ');');
-            cmds.push('analogWrite(rgb_ledPins' + LB + idx + RB + LB + '2' + RB + ', ' + col.g + ');');
-            cmds.push('analogWrite(rgb_ledPins' + LB + idx + RB + LB + '3' + RB + ', ' + col.b + ');');
-          } else {
-            cmds.push('analogWrite(rgb_ledPins' + LB + idx + RB + LB + '1' + RB + ', 0);');
-            cmds.push('analogWrite(rgb_ledPins' + LB + idx + RB + LB + '2' + RB + ', 0);');
-            cmds.push('analogWrite(rgb_ledPins' + LB + idx + RB + LB + '3' + RB + ', 0);');
-          }
-        }
-        return cmds.join(' ');
-      }
-
-      var mPow = line.match(RX_POW);
-      if (mPow) {
-        var pState = mPow.slice(1, 2).join('') === 'POWER' ? 'HIGH' : 'LOW';
-        var pType = mPow.slice(2, 3).join('');
-        var pStart = mPow.slice(3, 4).join('');
-        var pEnd = mPow.slice(4, 5).join('');
-        var arrName = pType + 'Pins';
-        if (pEnd) {
-          return 'for (int _idx = ' + pStart + '; _idx <= ' + pEnd + '; _idx++) { digitalWrite(' + arrName + LB + '_idx' + RB + ', ' + pState + '); }';
-        }
-        return 'digitalWrite(' + arrName + LB + pStart + RB + ', ' + pState + ');';
-      }
-
-      var mWait = line.match(RX_WAIT);
-      if (mWait) {
-        var val = parseInt(mWait.slice(1, 2).join(''), 10);
-        var unit = mWait.slice(2, 3).join('').toUpperCase();
-        var ms = unit === 'S' ? val * 1000 : val;
+      if (line.indexOf('funwait(') === 0 || line.indexOf('FUNWAIT(') === 0) {
+        var inside = between(line, '(', ')');
+        var parts = inside.split(',');
+        var num = parseInt(parts.slice(0, 1).join('').trim(), 10) || 0;
+        var unit = parts.slice(1, 2).join('').trim().toUpperCase();
+        var ms = (unit === 'S') ? num * 1000 : num;
         return 'delay(' + ms + ');';
       }
 
-      var mAssign = line.match(RX_ASSIGN);
-      if (mAssign && line.indexOf('PIN') !== 0 && line.indexOf('COLOR') !== 0) {
-        return mAssign.slice(1, 2).join('') + ' = ' + mAssign.slice(2, 3).join('').trim() + ';';
+      if (line.indexOf('POWER' + LB) === 0 || line.indexOf('UNPOWER' + LB) === 0) {
+        var isPow = (line.indexOf('POWER' + LB) === 0);
+        var state = isPow ? 'HIGH' : 'LOW';
+        var arg = between(line, LB, RB);
+        var colonPos = arg.indexOf(':');
+        if (colonPos !== -1) {
+          var dev = arg.slice(0, colonPos).trim();
+          var rest = arg.slice(colonPos + 1).trim();
+
+          if (dev === 'rgb_led') {
+            if (rest.indexOf(',') !== -1) {
+              var rp = rest.split(',');
+              var rIdx = rp.slice(0, 1).join('').trim();
+              var leg = rp.slice(1, 2).join('').trim().toLowerCase();
+              if (leg === 'lk') return '// lk (COM) подключён к GND';
+              return 'digitalWrite(rgb_ledPins' + LB + rIdx + RB + LB + legNum(leg) + RB + ', ' + state + ');';
+            } else {
+              var range = rest.split(';');
+              var sIdx = parseInt(range.slice(0, 1).join('').trim(), 10);
+              var eStr = range.slice(1, 2).join('').trim();
+              var eIdx = eStr ? parseInt(eStr, 10) : sIdx;
+              var cmds = new Array();
+              for (var k = sIdx; k <= eIdx; k++) {
+                var col = ctx.rgbColors[k] || { r: 255, g: 255, b: 255 };
+                if (isPow) {
+                  cmds.push('analogWrite(rgb_ledPins' + LB + k + RB + LB + '1' + RB + ', ' + col.r + ');');
+                  cmds.push('analogWrite(rgb_ledPins' + LB + k + RB + LB + '2' + RB + ', ' + col.g + ');');
+                  cmds.push('analogWrite(rgb_ledPins' + LB + k + RB + LB + '3' + RB + ', ' + col.b + ');');
+                } else {
+                  cmds.push('analogWrite(rgb_ledPins' + LB + k + RB + LB + '1' + RB + ', 0);');
+                  cmds.push('analogWrite(rgb_ledPins' + LB + k + RB + LB + '2' + RB + ', 0);');
+                  cmds.push('analogWrite(rgb_ledPins' + LB + k + RB + LB + '3' + RB + ', 0);');
+                }
+              }
+              return cmds.join(' ');
+            }
+          } else {
+            var arrName = dev + 'Pins';
+            if (rest.indexOf(';') !== -1) {
+              var dRange = rest.split(';');
+              var dStart = dRange.slice(0, 1).join('').trim();
+              var dEnd = dRange.slice(1, 2).join('').trim();
+              return 'for (int _idx = ' + dStart + '; _idx <= ' + dEnd + '; _idx++) { digitalWrite(' + arrName + LB + '_idx' + RB + ', ' + state + '); }';
+            }
+            return 'digitalWrite(' + arrName + LB + rest + RB + ', ' + state + ');';
+          }
+        }
       }
 
-      if (line === '_:' || line === '_') {
-        return '}';
-      }
-
-      if (line === 'gsof:' || line === 'gsof') {
-        return '} else {';
-      }
-
-      var mCond = line.match(RX_COND);
-      if (mCond) {
-        var kw = mCond.slice(1, 2).join('') === 'sof' ? 'if' : '} else if';
-        var target = mCond.slice(2, 3).join('').trim();
-        var cVal = mCond.slice(3, 4).join('').trim();
+      if (line.indexOf('sof ') === 0 || line.indexOf('dsof ') === 0) {
+        var kw = (line.indexOf('sof ') === 0) ? 'if' : '} else if';
+        var target = between(line, '<', '>');
+        var atPos = line.indexOf('@=');
+        var val = (atPos !== -1) ? stripEndPunct(line.slice(atPos + 2)) : '';
 
         if (target.indexOf('brd' + LB) === 0) {
           ctx.usesBoard = true;
-          return kw + ' (BOARD_NAME == ' + cVal + ') {';
+          return kw + ' (BOARD_NAME == ' + val + ') {';
         }
-
-        var mBtn = target.match(RX_BTN);
-        if (mBtn) {
-          var bIdx = mBtn.slice(1, 2).join('') || '1';
-          if (cVal === 'k') {
+        if (target.indexOf('butn') === 0) {
+          var bIdx = between(target, LB, RB) || '1';
+          if (val === 'k') {
             return kw + ' (digitalRead(butnPins' + LB + bIdx + RB + ') == LOW) {';
           }
-          var mHold = cVal.match(RX_HOLD);
-          if (mHold) {
+          if (val.indexOf('p(') === 0) {
             ctx.usesHold = true;
-            var hNum = parseInt(mHold.slice(1, 2).join(''), 10);
-            var hUnit = mHold.slice(2, 3).join('').toUpperCase();
-            var holdMs = hUnit === 'S' ? hNum * 1000 : hNum;
+            var hParts = between(val, '(', ')').split(',');
+            var hNum = parseInt(hParts.slice(0, 1).join('').trim(), 10) || 1;
+            var hUnit = hParts.slice(1, 2).join('').trim().toUpperCase();
+            var holdMs = (hUnit === 'S') ? hNum * 1000 : hNum;
             return kw + ' (checkHold(' + bIdx + ', ' + holdMs + ')) {';
           }
         }
-
-        return kw + ' (' + target + ' == ' + cVal + ') {';
+        return kw + ' (' + target + ' == ' + val + ') {';
       }
 
-      return '// Нераспознанная строка: ' + line;
+      if (line.indexOf('=') !== -1 && line.indexOf('PIN') !== 0 && line.indexOf('COLOR') !== 0) {
+        var eq = line.indexOf('=');
+        var leftVar = line.slice(0, eq).trim();
+        var rightVal = stripEndPunct(line.slice(eq + 1));
+        return leftVar + ' = ' + rightVal + ';';
+      }
+
+      return '// ' + line;
     }
 
     function buildPinArray(type, obj) {
       var keys = Object.keys(obj).map(Number);
-      var maxIdx = keys.length ? Math.max.apply(null, keys) : 0;
-      if (maxIdx === 0) {
-        return { maxIdx: 0, code: '' };
-      }
-      var arr = new Array();
-      arr.push(0);
-      for (var i = 1; i <= maxIdx; i++) {
-        arr.push(obj[i] || 0);
-      }
-      return {
-        maxIdx: maxIdx,
-        code: 'const int ' + type + 'Pins' + LB + (maxIdx + 1) + RB + ' = {' + arr.join(', ') + '};'
-      };
-    }
-
-      function parseHardwareBlocks(clean, ctx) {
-      var blockRegex = new RegExp('~([a-zA-Z_]+)' + LB + '[^' + RB + ']+' + RB + '[ ]*[{]([\\s\\S]*?)[}]', 'g');
-      var shortColorRx = new RegExp('COLOR' + LB + '([0-9]+)' + RB + '[ ]*=[ ]*color[.]rgb[(][ ]*([0-9]+)[ ]*,[ ]*([0-9]+)[ ]*,[ ]*([0-9]+)[ ]*[)][ ]*[:;]?', 'gi');
-      var shortRgbRx = new RegExp('PIN' + LB + '([0-9]+)[ ]*,[ ]*(H1|H2|H3|lk)' + RB + '[ ]*=[ ]*([0-9]+)[ ]*[:;]?', 'gi');
-      var shortPinRx = new RegExp('PIN' + LB + '([0-9]+)' + RB + '[ ]*=[ ]*([0-9]+)[ ]*[:;]?', 'g');
-
-      var match;
-      while ((match = blockRegex.exec(clean)) !== null) {
-        var devType = match.slice(1, 2).join('');
-        var body = match.slice(2, 3).join('');
-
-        shortColorRx.lastIndex = 0;
-        var m;
-        while ((m = shortColorRx.exec(body)) !== null) {
-          if (devType === 'rgb_led') {
-            var cIdx = parseInt(m.slice(1, 2).join(''), 10);
-            ctx.rgbColors[cIdx] = {
-              r: parseInt(m.slice(2, 3).join(''), 10),
-              g: parseInt(m.slice(3, 4).join(''), 10),
-              b: parseInt(m.slice(4, 5).join(''), 10)
-            };
-          }
-        }
-
-        shortRgbRx.lastIndex = 0;
-        while ((m = shortRgbRx.exec(body)) !== null) {
-          if (devType === 'rgb_led') {
-            var rIdx = parseInt(m.slice(1, 2).join(''), 10);
-            var key = legKey(m.slice(2, 3).join(''));
-            var pin = parseInt(m.slice(3, 4).join(''), 10);
-            if (!ctx.rgbLegs[rIdx]) ctx.rgbLegs[rIdx] = { p1: 0, p2: 0, p3: 0 };
-            if (key) ctx.rgbLegs[rIdx][key] = pin;
-          }
-        }
-
-        shortPinRx.lastIndex = 0;
-        while ((m = shortPinRx.exec(body)) !== null) {
-          var pIdx = parseInt(m.slice(1, 2).join(''), 10);
-          var pPin = parseInt(m.slice(2, 3).join(''), 10);
-          if (!ctx.pins[devType]) ctx.pins[devType] = {};
-          ctx.pins[devType][pIdx] = pPin;
-        }
-      }
-
-      var fullColorRegex = new RegExp('COLOR' + LB + 'rgb_led:([0-9]+)' + RB + '[ ]*=[ ]*color[.]rgb[(][ ]*([0-9]+)[ ]*,[ ]*([0-9]+)[ ]*,[ ]*([0-9]+)[ ]*[)][ ]*[:;]?', 'gi');
-      while ((match = fullColorRegex.exec(clean)) !== null) {
-        var fcIdx = parseInt(match.slice(1, 2).join(''), 10);
-        ctx.rgbColors[fcIdx] = {
-          r: parseInt(match.slice(2, 3).join(''), 10),
-          g: parseInt(match.slice(3, 4).join(''), 10),
-          b: parseInt(match.slice(4, 5).join(''), 10)
-        };
-      }
-
-      var fullRgbRegex = new RegExp('PIN' + LB + 'rgb_led:([0-9]+)[ ]*,[ ]*(H1|H2|H3|lk)' + RB + '[ ]*=[ ]*([0-9]+)[ ]*[:;]?', 'gi');
-      while ((match = fullRgbRegex.exec(clean)) !== null) {
-        var frIdx = parseInt(match.slice(1, 2).join(''), 10);
-        var fKey = legKey(match.slice(2, 3).join(''));
-        var fPin = parseInt(match.slice(3, 4).join(''), 10);
-        if (!ctx.rgbLegs[frIdx]) ctx.rgbLegs[frIdx] = { p1: 0, p2: 0, p3: 0 };
-        if (fKey) ctx.rgbLegs[frIdx][fKey] = fPin;
-      }
-
-      var fullPinRegex = new RegExp('PIN' + LB + '([a-zA-Z_]+):([0-9]+)' + RB + '[ ]*=[ ]*([0-9]+)[ ]*[:;]?', 'g');
-      while ((match = fullPinRegex.exec(clean)) !== null) {
-        var fType = match.slice(1, 2).join('');
-        if (fType === 'rgb_led') continue;
-        var fpIdx = parseInt(match.slice(2, 3).join(''), 10);
-        var fpPin = parseInt(match.slice(3, 4).join(''), 10);
-        if (!ctx.pins[fType]) ctx.pins[fType] = {};
-        ctx.pins[fType][fpIdx] = fpPin;
-      }
-    }
-
+var maxIdx = keys.length ? Math.max.apply(null, keys) : 0;
+if (maxIdx === 0) return { maxIdx: 0, code: '' };
+var arr = new Array();
+arr.push(0);
+for (var i = 1; i <= maxIdx; i++) arr.push(obj[i] || 0);
+return {
+maxIdx: maxIdx,
+code: 'const int ' + type + 'Pins' + LB + (maxIdx + 1) + RB + ' = {' + arr.join(', ') + '};'
+};
+}
 function buildWokwiDiagram(ctx) {
 var parts = new Array();
 var connections = new Array();
-parts.push({
-type: 'wokwi-arduino-uno',
-id: 'uno',
-top: 0,
-left: 0,
-attrs: {}
-});
+parts.push({ type: 'wokwi-arduino-uno', id: 'uno', top: 0, left: 0, attrs: {} });
 var rgbKeys = Object.keys(ctx.rgbLegs).map(Number).sort(function(a, b) { return a - b; });
-rgbKeys.forEach(function(idx, i) {
+for (var i = 0; i < rgbKeys.length; i++) {
+var idx = rgbKeys[i];
 var legs = ctx.rgbLegs[idx];
 var id = 'rgb' + idx;
 parts.push({
@@ -356,65 +265,54 @@ connections.push(new Array(id + ':COM', 'uno:GND.1', 'black', new Array('v0')));
 if (legs.p1 > 0) connections.push(new Array(id + ':R', 'uno:' + legs.p1, 'red', new Array('v0')));
 if (legs.p2 > 0) connections.push(new Array(id + ':G', 'uno:' + legs.p2, 'green', new Array('v0')));
 if (legs.p3 > 0) connections.push(new Array(id + ':B', 'uno:' + legs.p3, 'blue', new Array('v0')));
-});
+}
 var ledColors = new Array('red', 'yellow', 'green', 'blue', 'orange', 'white');
 var ledKeys = Object.keys(ctx.pins.led).map(Number).sort(function(a, b) { return a - b; });
-ledKeys.forEach(function(idx, i) {
-var pin = ctx.pins.led[idx];
+for (var j = 0; j < ledKeys.length; j++) {
+var lIdx = ledKeys[j];
+var pin = ctx.pins.led[lIdx];
 if (pin > 0) {
-var ledId = 'led' + idx;
-var resId = 'r' + idx;
-var color = ledColors[(idx - 1) % ledColors.length];
-var leftPos = 20 + i * 50;
-parts.push({
-type: 'wokwi-led',
-id: ledId,
-top: -120,
-left: leftPos,
-attrs: { color: color }
-});
-parts.push({
-type: 'wokwi-resistor',
-id: resId,
-top: -50,
-left: leftPos - 10,
-attrs: { value: '220' }
-});
+var ledId = 'led' + lIdx;
+var resId = 'r' + lIdx;
+var color = ledColors[(lIdx - 1) % ledColors.length];
+var leftPos = 20 + j * 50;
+parts.push({ type: 'wokwi-led', id: ledId, top: -120, left: leftPos, attrs: { color: color } });
+parts.push({ type: 'wokwi-resistor', id: resId, top: -50, left: leftPos - 10, attrs: { value: '220' } });
 connections.push(new Array('uno:' + pin, resId + ':1', color, new Array('v0')));
 connections.push(new Array(resId + ':2', ledId + ':A', color, new Array('v0')));
 connections.push(new Array(ledId + ':C', 'uno:GND.1', 'black', new Array('v0')));
 }
-});
+}
 var butnKeys = Object.keys(ctx.pins.butn).map(Number).sort(function(a, b) { return a - b; });
-butnKeys.forEach(function(idx, i) {
-var pin = ctx.pins.butn[idx];
-if (pin > 0) {
-var btnId = 'btn' + idx;
+for (var b = 0; b < butnKeys.length; b++) {
+var bIdx = butnKeys[b];
+var bPin = ctx.pins.butn[bIdx];
+if (bPin > 0) {
+var btnId = 'btn' + bIdx;
 parts.push({
 type: 'wokwi-pushbutton',
 id: btnId,
 top: -90,
-left: 130 + i * 75,
+left: 130 + b * 75,
 attrs: { color: 'green', xray: '1' }
 });
 connections.push(new Array(btnId + ':2.r', 'uno:GND.1', 'black', new Array('h0')));
-connections.push(new Array(btnId + ':1.r', 'uno:' + pin, 'green', new Array('v0')));
+connections.push(new Array(btnId + ':1.r', 'uno:' + bPin, 'green', new Array('v0')));
 }
-});
-var diagram = {
+}
+return JSON.stringify({
 version: 1,
 author: 'Артём Гриб',
 editor: 'wokwi',
 parts: parts,
 connections: connections,
 dependencies: {}
-};
-return JSON.stringify(diagram, null, 2);
+}, null, 2);
 }
 function compileEletemon() {
 try {
 var raw = document.getElementById('source').value;
-var clean = stripComments(raw);
+var rawLines = raw.split('\n');
 var ctx = {
 boardName: 'Arduino_UNO_r3',
 usesBoard: false,
@@ -425,46 +323,136 @@ rgbColors: {},
 vars: {},
 macros: new Array()
 };
-parseHardwareBlocks(clean, ctx);
-var varRegex = new RegExp('\([a-zA-Z_][a-zA-Z0-9_])\s*=\s*([0-9]+)(?:;([0-9]+))?', 'g');
-var match;
-while ((match = varRegex.exec(clean)) !== null) {
-var name = match.slice(1, 2).join('');
-var vMin = parseInt(match.slice(2, 3).join(''), 10);
-var vMaxStr = match.slice(3, 4).join('');
-var vMax = vMaxStr ? parseInt(vMaxStr, 10) : vMin;
-ctx.vars[name] = { min: vMin, max: vMax };
+var currentDev = '';
+var inCycle = false;
+var inRep = false;
+var repIter = 'i';
+var repMax = '1';
+var repName = '';
+var repBody = new Array();
+var cycleLines = new Array();
+var inComment = false;
+for (var i = 0; i < rawLines.length; i++) {
+var line = rawLines[i].trim();
+if (!line) continue;
+if (line.indexOf('||') !== -1) {
+if (line.indexOf('||') !== line.lastIndexOf('||')) continue;
+inComment = !inComment;
+continue;
 }
-var repRegex = new RegExp("rep\(\s*([a-zA-Z_]+)\x5B\([a-zA-Z_]+):([0-9]+)\x5D\s,\s*'[^']+'\s*,\sCOMMAND\s\{([\s\S]?)\}\sn\s*=\s*([a-zA-Z0-9_]+)\s*\)", 'g');
-while ((match = repRegex.exec(clean)) !== null) {
-var iterVar = match.slice(2, 3).join('');
-var maxVal = match.slice(3, 4).join('');
-var body = match.slice(4, 5).join('');
-var macroName = match.slice(5, 6).join('');
-var bodyLines = body.split('\n').map(function(l) {
-var c = compileLine(l, ctx);
-return c ? '    ' + c : '';
-}).filter(Boolean).join('\n');
+if (inComment) continue;
+if (line.indexOf('~') === 0 && line.indexOf('{') !== -1) {
+var bracketPos = line.indexOf(LB);
+currentDev = (bracketPos !== -1) ? line.slice(1, bracketPos).trim() : '';
+continue;
+}
+if (line.indexOf('rep(') === 0) {
+inRep = true;
+repBody = new Array();
+var rBracket = between(line, LB, RB);
+var starPos = rBracket.indexOf('*');
+var colPos = rBracket.indexOf(':');
+if (starPos !== -1 && colPos !== -1) {
+repIter = rBracket.slice(starPos + 1, colPos).trim();
+repMax = rBracket.slice(colPos + 1).trim();
+}
+continue;
+}
+if (inRep) {
+if (line.indexOf('}') === 0) {
+inRep = false;
+var nPos = line.indexOf('n');
+var eqPos = line.indexOf('=', nPos);
+var closeParen = line.lastIndexOf(')');
+if (eqPos !== -1) {
+repName = (closeParen !== -1) ? line.slice(eqPos + 1, closeParen).trim() : line.slice(eqPos + 1).trim();
+}
+if (repName) {
+var compiledRep = new Array();
+for (var rb = 0; rb < repBody.length; rb++) {
+var cLine = compileLine(repBody[rb], ctx);
+if (cLine) compiledRep.push('    ' + cLine);
+}
 ctx.macros.push(
-'void ' + macroName + '() {\n' +
-'  for (int ' + iterVar + ' = 1; ' + iterVar + ' <= ' + maxVal + '; ' + iterVar + '++) {\n' +
-bodyLines + '\n' +
+'void ' + repName + '() {\n' +
+'  for (int ' + repIter + ' = 1; ' + repIter + ' <= ' + repMax + '; ' + repIter + '++) {\n' +
+compiledRep.join('\n') + '\n' +
 '  }\n' +
 '}'
 );
 }
-var cycleMatch = clean.match(RX_CYCLE);
-var loopBody = '';
-if (cycleMatch) {
-var inner = cycleMatch.slice(1, 2).join('');
-var lastBrace = inner.lastIndexOf('}');
-var cycleContent = lastBrace !== -1 ? inner.slice(0, lastBrace) : inner;
+} else {
+repBody.push(line);
+}
+continue;
+}
+if (line.toLowerCase().indexOf('cycle') === 0 && line.indexOf('{') !== -1) {
+inCycle = true;
+continue;
+}
+if (inCycle) {
+if (line === '}') {
+inCycle = false;
+} else {
+cycleLines.push(line);
+}
+continue;
+}
+if (line === '}') {
+currentDev = '';
+continue;
+}
+if (line.indexOf('*') === 0 && line.indexOf('=') !== -1) {
+var vEq = line.indexOf('=');
+var vName = line.slice(1, vEq).trim();
+var vRight = stripEndPunct(line.slice(vEq + 1));
+var vParts = vRight.split(';');
+var vMin = parseInt(vParts.slice(0, 1).join('').trim(), 10) || 0;
+var vMaxStr = vParts.slice(1, 2).join('').trim();
+var vMax = vMaxStr ? parseInt(vMaxStr, 10) : vMin;
+ctx.vars[vName] = { min: vMin, max: vMax };
+continue;
+}
+if (line.indexOf('COLOR' + LB) === 0 && line.indexOf('=') !== -1) {
+var cArg = between(line, LB, RB);
+var cIdxStr = (cArg.indexOf(':') !== -1) ? cArg.split(':').slice(1, 2).join('').trim() : cArg;
+var cIdx = parseInt(cIdxStr, 10);
+var rgbInside = between(line, '(', ')');
+var rgbParts = rgbInside.split(',');
+ctx.rgbColors[cIdx] = {
+r: parseInt(rgbParts.slice(0, 1).join('').trim(), 10) || 0,
+g: parseInt(rgbParts.slice(1, 2).join('').trim(), 10) || 0,
+b: parseInt(rgbParts.slice(2, 3).join('').trim(), 10) || 0
+};
+continue;
+}
+if (line.indexOf('PIN' + LB) === 0 && line.indexOf('=') !== -1) {
+var pArg = between(line, LB, RB);
+var pVal = parseInt(stripEndPunct(line.slice(line.indexOf('=') + 1)), 10) || 0;
+var pDev = currentDev;
+var pRest = pArg;
+if (pArg.indexOf(':') !== -1) {
+var sp = pArg.split(':');
+pDev = sp.slice(0, 1).join('').trim();
+pRest = sp.slice(1, 2).join('').trim();
+}
+if (pDev === 'rgb_led' && pRest.indexOf(',') !== -1) {
+var rp2 = pRest.split(',');
+var idx2 = parseInt(rp2.slice(0, 1).join('').trim(), 10);
+var key2 = legKey(rp2.slice(1, 2).join(''));
+if (!ctx.rgbLegs[idx2]) ctx.rgbLegs[idx2] = { p1: 0, p2: 0, p3: 0 };
+if (key2) ctx.rgbLegs[idx2][key2] = pVal;
+} else if (pDev) {
+var idx3 = parseInt(pRest, 10);
+if (!ctx.pins[pDev]) ctx.pins[pDev] = {};
+ctx.pins[pDev][idx3] = pVal;
+}
+}
+}
 var indent = 1;
 var outLines = new Array();
-var rawLines = cycleContent.split('\n');
-for (var rIdx = 0; rIdx < rawLines.length; rIdx++) {
-var trimmed = rawLines[rIdx].trim();
-if (!trimmed) continue;
+for (var c = 0; c < cycleLines.length; c++) {
+var trimmed = cycleLines[c];
 if (trimmed === ':' || trimmed === '' || trimmed === 'gsof:' || trimmed === 'gsof' || trimmed.indexOf('dsof ') === 0) {
 indent = Math.max(1, indent - 1);
 }
@@ -476,8 +464,7 @@ if (trimmed.slice(-1) === ':' || trimmed.indexOf('sof ') === 0 || trimmed.indexO
 indent++;
 }
 }
-loopBody = outLines.join('\n');
-}
+var loopBody = outLines.join('\n');
 var ledArr = buildPinArray('led', ctx.pins.led);
 var butnArr = buildPinArray('butn', ctx.pins.butn);
 var rgbKeys = Object.keys(ctx.rgbLegs).map(Number);
@@ -486,7 +473,7 @@ var varDecls = Object.keys(ctx.vars)
 .map(function(k) { return 'int ' + k + ' = ' + ctx.vars[k].min + ';'; })
 .join('\n');
 var lines = new Array();
-lines.push('// Сгенерировано компилятором ELETEMON Studio v2.2 (.etmn)');
+lines.push('// Сгенерировано компилятором ELETEMON Studio v3.0 (.etmn)');
 lines.push('#include <Arduino.h>');
 lines.push('');
 if (ctx.usesBoard) {
@@ -497,9 +484,9 @@ if (ledArr.code) lines.push(ledArr.code);
 if (maxRgb > 0) {
 var rows = new Array();
 rows.push('{0, 0, 0, 0}');
-for (var i = 1; i <= maxRgb; i++) {
-var r = ctx.rgbLegs[i] || { p1: 0, p2: 0, p3: 0 };
-rows.push('{0, ' + r.p1 + ', ' + r.p2 + ', ' + r.p3 + '}');
+for (var r = 1; r <= maxRgb; r++) {
+var legObj = ctx.rgbLegs[r] || { p1: 0, p2: 0, p3: 0 };
+rows.push('{0, ' + legObj.p1 + ', ' + legObj.p2 + ', ' + legObj.p3 + '}');
 }
 lines.push('const int rgb_ledPins' + LB + (maxRgb + 1) + RB + LB + '4' + RB + ' = {' + rows.join(', ') + '};');
 }
@@ -547,7 +534,7 @@ lines.push(loopBody);
 lines.push('}');
 document.getElementById('output').value = lines.join('\n');
 document.getElementById('output-json').value = buildWokwiDiagram(ctx);
-document.getElementById('status').textContent = 'Скомпилированы Arduino C++ и Wokwi diagram.json (v2.2)!';
+document.getElementById('status').textContent = 'Скомпилированы Arduino C++ и Wokwi diagram.json (v3.0)!';
 } catch (err) {
 document.getElementById('output').value = 'ОШИБКА: ' + err.message;
 document.getElementById('status').textContent = 'Ошибка компиляции: ' + err.message;
@@ -625,6 +612,6 @@ document.getElementById('btn-reset').addEventListener('click', loadExample);
 document.getElementById('tab-cpp').addEventListener('click', function() { showTab('cpp'); });
 document.getElementById('tab-json').addEventListener('click', function() { showTab('json'); });
 loadExample();
-    </script>
+  </script>
 </body>
 </html>
